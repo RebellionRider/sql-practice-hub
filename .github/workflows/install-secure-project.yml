@@ -2,7 +2,7 @@ name: Install SQL Practice Hub secure files
 on:
   push:
     paths:
-      - "sql-practice-hub-secure.zip.b64"
+      - "secure-project.ready"
 permissions:
   contents: write
 jobs:
@@ -15,7 +15,7 @@ jobs:
         run: |
           base64 --decode sql-practice-hub-secure.zip.b64 > /tmp/sql-practice-hub-secure.zip
           unzip -o /tmp/sql-practice-hub-secure.zip -d .
-          rm -f sql-practice-hub-secure.zip.b64 /tmp/sql-practice-hub-secure.zip
+          rm -f sql-practice-hub-secure.zip.b64 secure-project.ready /tmp/sql-practice-hub-secure.zip
           rm -f .github/workflows/install-secure-project.yml
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
