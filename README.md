@@ -1,0 +1,122 @@
+# SQL Practice Hub
+
+A static SQL learning application hosted on GitHub Pages. Students register with their name and email, solve one question at a time, run SQLite queries in their own browser, submit an answer or choose **I don't know**, and then see the official solution.
+
+## Security design
+
+The Google Sheets integration is a public submission API because students do not sign in to Google. A public endpoint is not a private secret and cannot guarantee that all callers are genuine students. This project narrows the endpoint's capabilities, but it is not a high-stakes examination or identity-verification system.
+
+### What the backend can do
+
+- Return active question text, table setup SQL and prewritten simplifications.
+- Append validated student name, email, question ID, submitted SQL and status to one owner-configured spreadsheet.
+- Return the official solution after a submission has been accepted and written.
+
+### What the backend does not do
+
+- It does not use `DriveApp`, `GmailApp`, `CalendarApp`, `UrlFetchApp`, OAuth user-profile APIs, or external account services.
+- It does not accept a spreadsheet ID, sheet name, file URL, formula, or method name from the browser.
+- It does not expose the solution in the normal questions response.
+- It does not execute learner SQL on Google's servers. SQLite runs in the learner's browser.
+- It does not store query result tables, execution output, access tokens, passwords, or Google credentials.
+
+The Apps Script manifest (`appsscript.json`) explicitly requests the Google Sheets scope only. The spreadsheet ID is placed in **Script Properties** by the owner-run setup function and is not placed in `config.js` or the website. The script itself only opens that configured spreadsheet. The Sheets OAuth scope is broader than a single spreadsheet, so the safest operating practice is to use a dedicated spreadsheet (and, for stronger account isolation, a dedicated Google account containing no other private files).
+
+### Public endpoint limitations
+
+The web app is deployed as **Execute as: Me** and **Who has access: Anyone** so learners can submit without signing in. Anyone who discovers the endpoint can attempt to send requests. The backend validates values, limits input size, throttles repeat submissions by email and question, uses a script lock for writes, and forces student-controlled strings to plain text to reduce spreadsheet formula injection. These are abuse-reduction controls, not authentication. Email addresses are not verified, and rate limits can be bypassed by changing the submitted email or using many clients. For a larger public launch, add a CAPTCHA such as Cloudflare Turnstile (secret kept in Apps Script Script Properties) or require authenticated learners.
+
+The question content and sample dataset are public by design. The solution is not sent by the normal question-list endpoint; however, because the site is public and does not verify student identity, a technically capable visitor can call the public submission endpoint directly to request a solution. Do not use this design for confidential questions or graded examinations.
+
+## 1. Create a dedicated Google Sheet
+
+1. Create a new Google Spreadsheet used only for SQL Practice Hub. Keep its sharing setting **Restricted**. Do not publish it or share it with students.
+2. From that spreadsheet, open **Extensions → Apps Script**. This creates a spreadsheet-bound script project.
+3. In Apps Script, paste the contents of `Code.gs` into `Code.gs`.
+4. In Apps Script, enable display of the manifest file: **Project Settings → Show `appsscript.json` manifest file in editor**.
+5. Replace the manifest contents with the supplied `appsscript.json`. It requests only `https://www.googleapis.com/auth/spreadsheets`; it does not request Drive, Gmail or Calendar scopes.
+6. Save the project. From the function list, run `setupSqlPracticeHub()` once. Review the authorization prompt carefully. It should request spreadsheet access, not access to Gmail or all files in Drive.
+7. Return to the spreadsheet. The function creates `Questions` and `Submissions` tabs, adds headers, and inserts one sample question if the Questions tab is empty.
+
+`setupSqlPracticeHub()` stores the target spreadsheet ID in the script's private Script Properties. The ID is not copied into the public website. Do not manually put the spreadsheet ID or any access token into `config.js` or any GitHub file.
+
+## 2. Configure the Questions tab
+
+Keep the first row headers unchanged. Add one row per question:
+
+| Column | What to enter |
+|---|---|
+| `question_id` | Unique ID, e.g. Q002. Use letters, numbers, underscore or hyphen. |
+| `title` | The question shown to students. |
+| `description` | Full problem statement. |
+| `difficulty` | Beginner, Intermediate or Advanced. |
+| `table_name` | Main table label shown in the UI. |
+| `setup_sql` | SQLite `CREATE TABLE` and `INSERT` statements. |
+| `simplified_explanation` | Your prewritten, plain-language explanation. |
+| `solution_sql` | Official SQLite solution. |
+| `solution_explanation` | Explanation shown with the solution. |
+| `active` | TRUE to publish, FALSE to hide. |
+| `sort_order` | Numeric order, e.g. 1, 2, 3. |
+
+Only publish SQL and question data you are comfortable making public. Do not put passwords, personal records or other sensitive data in the practice dataset.
+
+## 3. Deploy the Apps Script web app
+
+1. Click **Deploy → New deployment**.
+2. Select **Web app**.
+3. Set **Execute as** to **Me** (the owner).
+4. Set **Who has access** to **Anyone** (anonymous users must be able to submit).
+5. Deploy, authorize if prompted, and copy the URL ending in `/exec`.
+6. Keep the spreadsheet itself restricted. Do not change its sharing setting to Anyone.
+
+If you change `Code.gs` or `appsscript.json`, save and redeploy a **new version** using **Deploy → Manage deployments → Edit → New version → Deploy**.
+
+## 4. Connect the website
+
+Edit `config.js` and paste the Apps Script Web App URL:
+
+```js
+window.SQL_HUB_CONFIG = {
+  APPS_SCRIPT_URL: "https://script.google.com/macros/s/YOUR_DEPLOYMENT_ID/exec"
+};
+```
+
+This URL is a public endpoint identifier, not a password. It will be visible to anyone using the website. Its safety must come from the restricted backend code and account permissions, not from hiding the URL. Never place OAuth tokens, passwords, service-account keys, spreadsheet IDs or other credentials in `config.js`.
+
+When `APPS_SCRIPT_URL` is blank, the app runs in demo mode with a sample question. Demo submissions are not written to Google Sheets.
+
+## 5. Publish on GitHub Pages
+
+1. Upload the application files to the root of the repository: `index.html`, `styles.css`, `app.js`, `config.js`, `.nojekyll`, `Code.gs`, `appsscript.json` and `README.md`.
+2. Open the repository's **Settings → Pages**.
+3. Under **Build and deployment**, select **Deploy from a branch**.
+4. Select branch `main` and folder `/ (root)`, then save.
+5. After deployment, visit `https://YOUR-USERNAME.github.io/sql-practice-hub/`.
+
+The frontend uses CodeMirror 6, SQL.js and public CDNs. A Content Security Policy in `index.html` restricts scripts and connections to the required origins. GitHub Pages does not let this static site set every HTTP response security header (for example, `frame-ancestors`); this is one reason not to treat the public page as an authenticated admin portal.
+
+## 6. Student workflow
+
+1. Student enters their name and email.
+2. The app loads active questions from the Apps Script endpoint.
+3. SQL.js creates a fresh in-memory SQLite database from that question's `setup_sql`.
+4. The student writes a query in CodeMirror and clicks **Run query**. The query is checked to allow read-only SELECT/CTE statements and is run against a disposable copy of the local practice database.
+5. Student submits the query or selects **I don't know**.
+6. Apps Script validates the submission and appends student identity and answer status to the private `Submissions` tab.
+7. After the write succeeds, the backend returns the official solution and explanation.
+
+## 7. Important limitations
+
+- SQLite and SQL.js are free, but SQLite syntax is not Oracle SQL or PL/SQL.
+- The browser is controlled by the learner. Client-side execution output is not tamper-proof, and a learner can inspect public code and network requests.
+- The application collects student name and email. Tell students how these details are used and how long submissions are retained. Do not collect more personal information than needed.
+- The web app is anonymous and can receive spam despite basic throttling. Monitor Apps Script Executions and the Submissions tab. Consider CAPTCHA or authenticated access before a large public launch.
+- Apps Script, Google Sheets and GitHub Pages have service quotas and limits. Test with a small group before sharing widely.
+
+## 8. Troubleshooting
+
+- **No questions appear:** Confirm the Questions tab contains rows under the header and the `active` column is TRUE.
+- **Google Sheets connection fails:** Check the `/exec` URL, web app access setting, Apps Script execution history, and whether you redeployed after the last code change.
+- **Submissions fail:** Confirm the Submissions tab exists, the bound spreadsheet ID is saved in Script Properties, and the script owner still has access to the spreadsheet.
+- **SQL.js fails to load:** Check that the learner's browser can access `cdnjs.cloudflare.com` and that the browser console has no content-security-policy or network errors.
+- **CodeMirror fails to load:** Check that `esm.sh` is accessible; the app includes a plain textarea fallback.
