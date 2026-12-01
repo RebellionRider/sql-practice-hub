@@ -11,11 +11,15 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
-      - name: Unpack secure project files
+      - name: Validate and install security-hardened project
+        shell: bash
         run: |
-          base64 --decode sql-practice-hub-secure.zip.b64 > /tmp/sql-practice-hub-secure.zip
+          set -euo pipefail
+          cat sql-practice-hub-secure.zip.b64 sql-practice-hub-secure.zip.b64.part2 sql-practice-hub-secure.zip.b64.part3 sql-practice-hub-secure.zip.b64.part4 sql-practice-hub-secure.zip.b64.part5 > /tmp/sql-practice-hub-secure.b64
+          base64 --decode /tmp/sql-practice-hub-secure.b64 > /tmp/sql-practice-hub-secure.zip
+          unzip -t /tmp/sql-practice-hub-secure.zip
           unzip -o /tmp/sql-practice-hub-secure.zip -d .
-          rm -f sql-practice-hub-secure.zip.b64 secure-project.ready /tmp/sql-practice-hub-secure.zip
+          rm -f sql-practice-hub-secure.zip.b64 sql-practice-hub-secure.zip.b64.part2 sql-practice-hub-secure.zip.b64.part3 sql-practice-hub-secure.zip.b64.part4 sql-practice-hub-secure.zip.b64.part5 secure-project.ready /tmp/sql-practice-hub-secure.*
           rm -f .github/workflows/install-secure-project.yml
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
