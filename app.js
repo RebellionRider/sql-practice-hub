@@ -57,7 +57,7 @@ function initEditor(){
   fallback.style.visibility='visible';
   fallback.style.pointerEvents='auto';
   fallback.tabIndex=0;
-  if(!fallback.value.trim()) fallback.value='-- Write your SQL query here\\n';
+  if(!fallback.value.trim()) fallback.value='';
   if(!fallback.dataset.listenerReady){
     fallback.addEventListener('input',()=>{
       lastExecution=null;
@@ -74,7 +74,7 @@ function setQuery(value){
   fallback.disabled=false;
   fallback.readOnly=false;
 }
-function resetEditor(){setQuery('-- Write your SQL query here\n');lastExecution=null;$('execution-panel').classList.add('hidden');$('submit-error').classList.add('hidden');}
+function resetEditor(){setQuery('');lastExecution=null;$('execution-panel').classList.add('hidden');$('submit-error').classList.add('hidden');}
 
 async function initDatabase(question){
   if(!window.initSqlJs) throw new Error('The SQL engine did not load. Check your internet connection and refresh.');
