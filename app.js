@@ -1,10 +1,3 @@
-import {EditorView, keymap, lineNumbers, highlightActiveLine, drawSelection} from 'https://esm.sh/@codemirror/view@6.36.5';
-import {EditorState} from 'https://esm.sh/@codemirror/state@6.5.2';
-import {defaultKeymap, history, historyKeymap, indentWithTab} from 'https://esm.sh/@codemirror/commands@6.8.1';
-import {sql, SQLite} from 'https://esm.sh/@codemirror/lang-sql@6.8.0';
-import {oneDark} from 'https://esm.sh/@codemirror/theme-one-dark@6.1.2';
-import {syntaxHighlighting, defaultHighlightStyle} from 'https://esm.sh/@codemirror/language@6.11.0';
-
 const CONFIG = window.SQL_HUB_CONFIG || {};
 const API_URL = (CONFIG.APPS_SCRIPT_URL || '').trim();
 const DEMO_QUESTIONS = [{
@@ -50,18 +43,66 @@ async function apiSubmit(data){
   return payload;
 }
 
-function initEditor(){
+async function initEditor(){
+  if(editor) return;
   const mount=$('editor-mount');
   const fallback=$('sql-fallback');
-  const start=`-- Write your SQL query here\nSELECT\n    employee_id,\n    name,\n    salary\nFROM employees;`;
-  try{
-    editor=new EditorView({state:EditorState.create({doc:start,extensions:[lineNumbers(),highlightActiveLine(),drawSelection(),history(),sql({dialect:SQLite}),oneDark,syntaxHighlighting(defaultHighlightStyle),keymap.of([...defaultKeymap,...historyKeymap,indentWithTab]),EditorView.lineWrapping,EditorView.updateListener.of(update=>{if(update.docChanged){lastExecution=null;$('execution-panel').classList.add('hidden');}})]}),parent:mount});
-    fallback.classList.add('hidden');
-  }catch(error){
-    console.warn('CodeMirror could not load. Using the built-in editor fallback.',error);
-    fallback.value=start;
+  const start='-- Write your SQL query here\\n';
+  if(!fallback.value.trim()) fallback.value=start;
+  fallback.classList.remove('hidden');
+
+  // Keep the native textarea usable unless CodeMirror has loaded successfully.
+  if(!fallback.dataset.listenerReady){
     fallback.addEventListener('input',()=>{lastExecution=null;$('execution-panel').classList.add('hidden');});
-    $('editor-hint').textContent='SQL editor fallback';
+    fallback.dataset.listenerReady='true';
+  }
+
+  try{
+    const [viewModule,stateModule,commandsModule,sqlModule,themeModule,languageModule]=await Promise.all([
+      import('https://esm.sh/@codemirror/view@6.36.5'),
+      import('https://esm.sh/@codemirror/state@6.5.2'),
+      import('https://esm.sh/@codemirror/commands@6.8.1'),
+      import('https://esm.sh/@codemirror/lang-sql@6.8.0'),
+      import('https://esm.sh/@codemirror/theme-one-dark@6.1.2'),
+      import('https://esm.sh/@codemirror/language@6.11.0')
+    ]);
+    const {EditorView,keymap,lineNumbers,highlightActiveLine,drawSelection}=viewModule;
+    const {EditorState}=stateModule;
+    const {defaultKeymap,history,historyKeymap,indentWithTab}=commandsModule;
+    const {sql,SQLite}=sqlModule;
+    const {oneDark}=themeModule;
+    const {syntaxHighlighting,defaultHighlightStyle}=languageModule;
+
+    editor=new EditorView({
+      state:EditorState.create({
+        doc:fallback.value || start,
+        extensions:[
+          lineNumbers(),
+          highlightActiveLine(),
+          drawSelection(),
+          history(),
+          sql({dialect:SQLite}),
+          oneDark,
+          syntaxHighlighting(defaultHighlightStyle),
+          keymap.of([...defaultKeymap,...historyKeymap,indentWithTab]),
+          EditorView.lineWrapping,
+          EditorView.updateListener.of(update=>{
+            if(update.docChanged){
+              lastExecution=null;
+              $('execution-panel').classList.add('hidden');
+            }
+          })
+        ]
+      }),
+      parent:mount
+    });
+    fallback.classList.add('hidden');
+    $('editor-hint').textContent='CodeMirror 6 · SQL';
+  }catch(error){
+    editor=null;
+    fallback.classList.remove('hidden');
+    $('editor-hint').textContent='Basic SQL editor';
+    console.warn('CodeMirror could not load. The built-in SQL editor is active.',error);
   }
 }
 function getQuery(){return editor?editor.state.doc.toString():$('sql-fallback').value;}
@@ -197,7 +238,7 @@ $('registration-form').addEventListener('submit',async event=>{
     questions=await apiGetQuestions();
     questions=questions.filter(q=>q.active===true||String(q.active).toLowerCase()==='true'||q.active===undefined).sort((a,b)=>(Number(a.sort_order)||0)-(Number(b.sort_order)||0));
     if(!questions.length){showScreen('empty-screen');return;}
-    questionIndex=0;renderQuestion();showScreen('practice-screen');
+    questionIndex=0;renderQuestion();showScreen('practice-screen');await initEditor();
   }catch(error){toast(error.message);setConnection(false,'Connection issue');}
 });
 $('simplify-button').addEventListener('click',()=>{const box=$('simplified-box');box.classList.toggle('hidden');$('simplify-button').innerHTML=box.classList.contains('hidden')?'<span class="bulb-icon">✧</span> Simplify question <span class="button-chevron">⌄</span>':'<span class="bulb-icon">✧</span> Hide explanation <span class="button-chevron">⌃</span>';});
@@ -210,7 +251,6 @@ $('copy-solution').addEventListener('click',async()=>{try{await navigator.clipbo
 document.addEventListener('keydown',event=>{if((event.ctrlKey||event.metaKey)&&event.key==='Enter'&&!$('practice-screen').classList.contains('hidden')){event.preventDefault();runQuery();}});
 
 (async()=>{
-  initEditor();
-  if(API_URL){setConnection(false,'Connecting to Google Sheets');try{const list=await apiGetQuestions();setConnection(true,'Google Sheets connected');}catch(error){setConnection(false,'Google Sheets unavailable');console.error(error);}}
+  if(API_URL){setConnection(false,'Connecting to Google Sheets');try{await apiGetQuestions();setConnection(true,'Google Sheets connected');}catch(error){setConnection(false,'Google Sheets unavailable');console.error(error);}}
   else{setConnection(false,'Demo mode');}
 })();
