@@ -43,70 +43,37 @@ async function apiSubmit(data){
   return payload;
 }
 
-async function initEditor(){
-  if(editor) return;
-  const mount=$('editor-mount');
+function initEditor(){
+  // Use the native textarea as the editor. This avoids any dependency on
+  // third-party editor modules or CDN availability.
+  editor=null;
   const fallback=$('sql-fallback');
-  const start='-- Write your SQL query here\\n';
-  if(!fallback.value.trim()) fallback.value=start;
+  fallback.disabled=false;
+  fallback.readOnly=false;
+  fallback.hidden=false;
+  fallback.removeAttribute('disabled');
   fallback.classList.remove('hidden');
-
-  // Keep the native textarea usable unless CodeMirror has loaded successfully.
+  fallback.style.display='block';
+  fallback.style.visibility='visible';
+  fallback.style.pointerEvents='auto';
+  fallback.tabIndex=0;
+  if(!fallback.value.trim()) fallback.value='-- Write your SQL query here\\n';
   if(!fallback.dataset.listenerReady){
-    fallback.addEventListener('input',()=>{lastExecution=null;$('execution-panel').classList.add('hidden');});
+    fallback.addEventListener('input',()=>{
+      lastExecution=null;
+      $('execution-panel').classList.add('hidden');
+    });
     fallback.dataset.listenerReady='true';
   }
-
-  try{
-    const [viewModule,stateModule,commandsModule,sqlModule,themeModule,languageModule]=await Promise.all([
-      import('https://esm.sh/@codemirror/view@6.36.5'),
-      import('https://esm.sh/@codemirror/state@6.5.2'),
-      import('https://esm.sh/@codemirror/commands@6.8.1'),
-      import('https://esm.sh/@codemirror/lang-sql@6.8.0'),
-      import('https://esm.sh/@codemirror/theme-one-dark@6.1.2'),
-      import('https://esm.sh/@codemirror/language@6.11.0')
-    ]);
-    const {EditorView,keymap,lineNumbers,highlightActiveLine,drawSelection}=viewModule;
-    const {EditorState}=stateModule;
-    const {defaultKeymap,history,historyKeymap,indentWithTab}=commandsModule;
-    const {sql,SQLite}=sqlModule;
-    const {oneDark}=themeModule;
-    const {syntaxHighlighting,defaultHighlightStyle}=languageModule;
-
-    editor=new EditorView({
-      state:EditorState.create({
-        doc:fallback.value || start,
-        extensions:[
-          lineNumbers(),
-          highlightActiveLine(),
-          drawSelection(),
-          history(),
-          sql({dialect:SQLite}),
-          oneDark,
-          syntaxHighlighting(defaultHighlightStyle),
-          keymap.of([...defaultKeymap,...historyKeymap,indentWithTab]),
-          EditorView.lineWrapping,
-          EditorView.updateListener.of(update=>{
-            if(update.docChanged){
-              lastExecution=null;
-              $('execution-panel').classList.add('hidden');
-            }
-          })
-        ]
-      }),
-      parent:mount
-    });
-    fallback.classList.add('hidden');
-    $('editor-hint').textContent='CodeMirror 6 · SQL';
-  }catch(error){
-    editor=null;
-    fallback.classList.remove('hidden');
-    $('editor-hint').textContent='Basic SQL editor';
-    console.warn('CodeMirror could not load. The built-in SQL editor is active.',error);
-  }
+  $('editor-hint').textContent='SQL editor';
 }
-function getQuery(){return editor?editor.state.doc.toString():$('sql-fallback').value;}
-function setQuery(value){if(editor){editor.dispatch({changes:{from:0,to:editor.state.doc.length,insert:value}});}else{$('sql-fallback').value=value;}}
+function getQuery(){return $('sql-fallback').value;}
+function setQuery(value){
+  const fallback=$('sql-fallback');
+  fallback.value=value;
+  fallback.disabled=false;
+  fallback.readOnly=false;
+}
 function resetEditor(){setQuery('-- Write your SQL query here\n');lastExecution=null;$('execution-panel').classList.add('hidden');$('submit-error').classList.add('hidden');}
 
 async function initDatabase(question){
