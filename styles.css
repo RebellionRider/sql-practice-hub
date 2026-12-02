@@ -70,3 +70,53 @@
   .submission-detail b { font-size: 13px; }
   .site-footer { font-size: 11px; line-height: 1.5; }
 }
+
+
+/* Desktop typography improvements */
+@media (min-width: 651px) {
+  .eyebrow { font-size: 12px; letter-spacing: 1.35px; }
+  .practice-heading h1 { font-size: 32px; }
+  .progress-label { font-size: 11px; letter-spacing: .8px; }
+  .question-number { font-size: 11px; }
+  .difficulty-badge { font-size: 11px; }
+  .question-panel h2 { font-size: 25px; line-height: 1.35; }
+  .question-description { font-size: 15px; line-height: 1.75; }
+  .section-heading { font-size: 12px; }
+  .table-name-label { font-size: 11px; }
+  .schema-table th { font-size: 11px; }
+  .schema-table td { font-size: 12px; padding: 9px 8px; }
+  
+  .button { min-height: 46px; font-size: 14px; }
+  .button-subtle { min-height: 46px; }
+  .simplified-box { font-size: 14px; line-height: 1.8; padding: 16px; }
+  .simplified-heading { font-size: 11px; }
+  
+  .editor-title b { font-size: 15px; }
+  .editor-title small { font-size: 13px; }
+  .language-tag { font-size: 12px; }
+  .editor-mount textarea { font-size: 14px; line-height: 1.8; }
+  .editor-toolbar { min-height: 40px; height: auto; font-size: 11px; }
+  .text-button { font-size: 12px; }
+  .dont-know-row { font-size: 13px; }
+  
+  .execution-heading > div { font-size: 14px; }
+  .execution-status { font-size: 11px; }
+  .result-table { font-size: 12px; }
+  .result-table th, .result-table td { padding: 9px 10px; }
+  .result-note { font-size: 12px; }
+  .sql-error { font-size: 12px; }
+  .inline-error { font-size: 12px; }
+  .practice-footer { font-size: 12px; }
+  
+  .solution-main h1 { font-size: 27px; }
+  .solution-main > .muted { font-size: 14px; line-height: 1.6; }
+  .solution-code-header { font-size: 12px; }
+  .solution-code { font-size: 13px; line-height: 1.8; }
+  .explanation-block { font-size: 14px; line-height: 1.8; }
+  .explanation-title { font-size: 11px; }
+  .submission-aside h3 { font-size: 18px; }
+  .submission-aside > .muted { font-size: 13px; line-height: 1.6; }
+  .submission-detail span { font-size: 10px; }
+  .submission-detail b { font-size: 12px; }
+  .site-footer { font-size: 11px; }
+}
