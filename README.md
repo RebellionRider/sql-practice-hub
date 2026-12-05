@@ -20,7 +20,13 @@ The Google Sheets integration is a public submission API because students do not
 - It does not execute learner SQL on Google's servers. SQLite runs in the learner's browser.
 - It does not store query result tables, execution output, access tokens, passwords, or Google credentials.
 
-The Apps Script manifest (`appsscript.json`) explicitly requests the Google Sheets scope only. The spreadsheet ID is placed in **Script Properties** by the owner-run setup function and is not placed in `config.js` or the website. The script itself only opens that configured spreadsheet. The Sheets OAuth scope is broader than a single spreadsheet, so the safest operating practice is to use a dedicated spreadsheet (and, for stronger account isolation, a dedicated Google account containing no other private files).
+The Apps Script manifest (`appsscript.json`) explicitly requests the Google Sheets scope only. The spreadsheet ID is placed in **Script Properties** by the owner-run setup function and is not placed in `config.js` or the website. The script itself only opens that configured spreadsheet.
+
+**Important distinction for GitHub:** the `APPS_SCRIPT_URL` value in `config.js` is intentionally public. It is the address of the student-facing API, not the spreadsheet ID, a password, or an OAuth token. The browser must know this URL to request questions and send submissions, so anyone can view it in the public repository and browser developer tools. That is expected and must not be treated as a secret.
+
+The URL identifies a public endpoint, so anyone can attempt to call its documented public operations. The current student API is deliberately limited to returning active question content and accepting a submission. It does not provide an operation to list student submissions, read arbitrary spreadsheet cells, or edit questions. It still permits anonymous callers to submit data using names and email addresses they supply, so these values are not verified identities and abuse protection is limited. Keep the spreadsheet itself Restricted.
+
+The private admin dashboard is a separate Apps Script project. Google Script Properties are scoped to each individual script and are not shared between different scripts, so the spreadsheet ID must be entered separately into the admin project's Script Properties as well. Do not place it in GitHub or either public website. The Sheets OAuth scope is broader than a single spreadsheet, so the safest operating practice is to use a dedicated spreadsheet (and, for stronger account isolation, a dedicated Google account containing no other private files).
 
 ### Public endpoint limitations
 
