@@ -106,7 +106,7 @@ The frontend uses a built-in SQL text editor, SQL.js and public CDNs. A Content 
 1. Student enters their name and email.
 2. The app loads active questions from the Apps Script endpoint.
 3. SQL.js creates a fresh in-memory SQLite database from that question's `setup_sql`. If `setup_sql` is blank, the database starts empty for a table-creation exercise.
-4. The student writes SQL in the built-in editor and clicks **Run query**. Questions with a sample database accept read-only SELECT/CTE statements. Questions with blank `setup_sql` accept one `CREATE TABLE` statement so students can practise DDL.
+4. The student writes SQL in the built-in editor and clicks **Run query**. Questions with a sample database accept read-only SELECT/CTE statements. Questions with blank `setup_sql` accept one or more `CREATE TABLE` statements so students can practise DDL.
 5. Student submits the query or selects **I don't know**.
 6. Apps Script validates the submission and appends student identity and answer status to the private `Submissions` tab.
 7. After the write succeeds, the backend returns the official solution and explanation.
