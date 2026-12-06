@@ -10,6 +10,36 @@ const DEMO_QUESTIONS = [{
   solution_explanation:'The inner query calculates the average salary for the department of the current employee. The outer query compares each employee’s salary with that department average. Only employees whose salary is greater than the average are returned.\n\nThis is an example of a correlated subquery.', active:true, sort_order:1
 }];
 
+
+const ADMIN_PREVIEW = (() => {
+  const prefix = '#admin-preview=';
+  const hash = window.location.hash || '';
+  if (!hash.startsWith(prefix)) return null;
+  try {
+    const parsed = JSON.parse(decodeURIComponent(hash.slice(prefix.length)));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    const preview = {
+      question_id: String(parsed.question_id || 'DRAFT').slice(0, 80),
+      title: String(parsed.title || '').slice(0, 300),
+      description: String(parsed.description || '').slice(0, 3000),
+      difficulty: String(parsed.difficulty || 'Practice').slice(0, 40),
+      table_name: String(parsed.table_name || 'PRACTICE DATA').slice(0, 100),
+      setup_sql: String(parsed.setup_sql || '').slice(0, 20000),
+      simplified_explanation: String(parsed.simplified_explanation || '').slice(0, 3000),
+      active: false,
+      sort_order: Number(parsed.sort_order || 0)
+    };
+    // The draft data is carried in the URL fragment, which is not sent to GitHub.
+    // Remove it from the visible address bar after reading it into memory.
+    window.history.replaceState(null, document.title, window.location.pathname + window.location.search);
+    if (!preview.title || !preview.description || !preview.setup_sql) return null;
+    return preview;
+  } catch (error) {
+    console.warn('Could not read the admin preview payload.', error);
+    return null;
+  }
+})();
+
 const $ = (id) => document.getElementById(id);
 const screens = ['welcome-screen','practice-screen','solution-screen','empty-screen'];
 let student = null, questions = [], questionIndex = 0, currentQuestion = null;
@@ -31,6 +61,7 @@ async function apiGetQuestions(){
   return payload.questions || [];
 }
 async function apiSubmit(data){
+  if(ADMIN_PREVIEW) throw new Error('Submissions are disabled in admin preview mode.');
   if(!API_URL){
     const local={...data,submission_id:`DEMO-${Date.now()}`,timestamp:new Date().toISOString()};
     console.info('DEMO MODE: submission is not sent to Google Sheets.',local);
@@ -166,6 +197,7 @@ function runQuery(){
   finally{if(isolatedDb)isolatedDb.close();}
 }
 async function submitAnswer(){
+  if(ADMIN_PREVIEW){toast('Submissions are disabled in admin preview mode.');return;}
   $('submit-error').classList.add('hidden');
   const dontKnow=$('dont-know').checked,query=dontKnow?'':getQuery().trim();
   if(!dontKnow&&!query){toast('Write a query or select “I don’t know”.');return;}
@@ -218,6 +250,26 @@ $('copy-solution').addEventListener('click',async()=>{try{await navigator.clipbo
 document.addEventListener('keydown',event=>{if((event.ctrlKey||event.metaKey)&&event.key==='Enter'&&!$('practice-screen').classList.contains('hidden')){event.preventDefault();runQuery();}});
 
 (async()=>{
+  if(ADMIN_PREVIEW){
+    student={name:'Preview mode',email:''};
+    questions=[ADMIN_PREVIEW];
+    questionIndex=0;
+    setConnection(false,'Admin preview');
+    const banner=document.createElement('div');
+    banner.textContent='ADMIN PREVIEW · This is how the question appears to students. SQL execution is available, but submissions are disabled. Close this tab to return to the Admin Dashboard.';
+    banner.style.cssText='margin:14px auto 0;max-width:1332px;padding:12px 16px;border:1px solid #806a3c;border-radius:9px;background:#352b19;color:#f3d99d;font:600 13px/1.5 system-ui,sans-serif;';
+    const topbar=document.querySelector('.topbar');
+    if(topbar) topbar.insertAdjacentElement('afterend',banner);
+    renderQuestion();
+    showScreen('practice-screen');
+    await initEditor();
+    $('submit-query').disabled=true;
+    $('submit-query').textContent='Preview only';
+    $('submit-query').title='Submissions are disabled in admin preview mode.';
+    $('dont-know').disabled=true;
+    $('dont-know').title='Submissions are disabled in admin preview mode.';
+    return;
+  }
   if(API_URL){setConnection(false,'Connecting to Google Sheets');try{await apiGetQuestions();setConnection(true,'Google Sheets connected');}catch(error){setConnection(false,'Google Sheets unavailable');console.error(error);}}
   else{setConnection(false,'Demo mode');}
 })();
