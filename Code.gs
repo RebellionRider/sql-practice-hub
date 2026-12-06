@@ -116,11 +116,11 @@ function doGet(e) {
       .map(q => ({
         question_id: cleanText_(q.question_id, 80),
         title: cleanText_(q.title, 300),
-        description: cleanText_(q.description, 3000),
+        description: cleanMultilineText_(q.description, 3000),
         difficulty: cleanText_(q.difficulty || 'Practice', 40),
         table_name: cleanText_(q.table_name, 100),
         setup_sql: String(q.setup_sql || '').slice(0, 20000),
-        simplified_explanation: cleanText_(q.simplified_explanation, 3000),
+        simplified_explanation: cleanMultilineText_(q.simplified_explanation, 3000),
         active: true,
         sort_order: Number(q.sort_order || 0)
       }));
@@ -184,7 +184,7 @@ function doPost(e) {
       success: true,
       submission_id: submissionId,
       solution_sql: String(question.solution_sql || '').slice(0, 12000),
-      solution_explanation: cleanText_(question.solution_explanation, 3000)
+      solution_explanation: cleanMultilineText_(question.solution_explanation, 3000)
     });
   } catch (err) {
     const message = safeError_(err);
@@ -223,6 +223,7 @@ function rowObject_(headers, row) {
   return result;
 }
 function isActive_(v) { return v === true || String(v).toLowerCase() === 'true' || String(v) === '1' || String(v).toLowerCase() === 'yes'; }
+function cleanMultilineText_(v, max) { return String(v == null ? '' : v).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ' ').trim().slice(0, max); }
 function cleanText_(v, max) { return String(v == null ? '' : v).replace(/[\u0000-\u001F\u007F]/g, ' ').trim().slice(0, max); }
 function safeSheetText_(v) {
   const text = String(v == null ? '' : v);
