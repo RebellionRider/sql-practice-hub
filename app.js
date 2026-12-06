@@ -43,7 +43,7 @@ const ADMIN_PREVIEW = (() => {
 const $ = (id) => document.getElementById(id);
 const screens = ['welcome-screen','practice-screen','solution-screen','empty-screen'];
 let student = null, questions = [], questionIndex = 0, currentQuestion = null;
-let db = null, SQLModule = null, editor = null, lastExecution = null, submitted = false, currentSubmission = null;
+let db = null, SQLModule = null, editor = null, lastExecution = null, submitted = false, currentSubmission = null, practiceHistory = [];
 let toastTimer = null;
 
 function showScreen(id){ screens.forEach(s => $(s).classList.toggle('hidden',s!==id)); }
@@ -219,7 +219,7 @@ function renderSchema(){
   $('schema-preview').innerHTML=html || '<p class="muted">No table schema available.</p>';
 }
 function renderQuestion(){
-  currentQuestion=questions[questionIndex];submitted=false;lastExecution=null;currentSubmission=null;
+  currentQuestion=questions[questionIndex];submitted=false;lastExecution=null;currentSubmission=null;practiceHistory=[];
   $('question-number').textContent=`QUESTION ${String(questionIndex+1).padStart(2,'0')}`;
   $('difficulty-badge').textContent=(currentQuestion.difficulty||'PRACTICE').toUpperCase();
   $('question-title').textContent=currentQuestion.title||'Untitled question';
@@ -331,13 +331,23 @@ function runQuery(){
       lastExecution={columns:last.columns||[],values:last.values||[],success:true};
       renderResults(lastExecution);
     }
+    if(!hasSampleSetup && lastExecution && lastExecution.success){
+      const normalized=query.trim();
+      if(normalized && practiceHistory[practiceHistory.length-1]!==normalized) practiceHistory.push(normalized);
+    }
   }catch(error){lastExecution={error:error.message,success:false};renderResults(lastExecution);}
   finally{if(isolatedDb && isolatedDb!==db)isolatedDb.close();}
 }
 async function submitAnswer(){
   if(ADMIN_PREVIEW){toast('Submissions are disabled in admin preview mode.');return;}
   $('submit-error').classList.add('hidden');
-  const dontKnow=$('dont-know').checked,query=dontKnow?'':getQuery().trim();
+  const dontKnow=$('dont-know').checked,editorQuery=dontKnow?'':getQuery().trim();
+  const isEmptySetup=!String(currentQuestion.setup_sql||'').trim();
+  const historyForSubmit=isEmptySetup?practiceHistory.slice():[];
+  if(!dontKnow && editorQuery && historyForSubmit[historyForSubmit.length-1]!==editorQuery) historyForSubmit.push(editorQuery);
+  const query=dontKnow?'':(isEmptySetup && historyForSubmit.length
+    ? historyForSubmit.map(part=>part.trim().replace(/;+\s*$/,'')).filter(Boolean).join(';\n')+';'
+    : editorQuery);
   if(!dontKnow&&!query){toast('Write a query or select “I don’t know”.');return;}
   if(!dontKnow&&lastExecution&&!lastExecution.success){toast('Fix the SQL error before submitting.');return;}
   $('submit-query').disabled=true;$('run-query').disabled=true;$('submit-query').textContent='Submitting...';
