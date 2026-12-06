@@ -32,7 +32,7 @@ const ADMIN_PREVIEW = (() => {
     // The draft data is carried in the URL fragment, which is not sent to GitHub.
     // Remove it from the visible address bar after reading it into memory.
     window.history.replaceState(null, document.title, window.location.pathname + window.location.search);
-    if (!preview.title || !preview.description || !preview.setup_sql) return null;
+    if (!preview.title || !preview.description) return null;
     return preview;
   } catch (error) {
     console.warn('Could not read the admin preview payload.', error);
