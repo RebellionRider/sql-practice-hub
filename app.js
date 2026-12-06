@@ -300,9 +300,12 @@ function runQuery(){
   let isolatedDb=null;
   try{
     validateStudentQuery(query);
-    // Run against a disposable copy. Even if a query bypassed the simple token
-    // checks, it cannot mutate the question's persistent in-memory dataset.
-    isolatedDb=new SQLModule.Database(db.export());
+    // Sample-data questions run in a disposable read-only copy. Empty-database
+    // CREATE TABLE exercises use this student's in-memory workspace so tables
+    // and inserted rows remain available between Run clicks. The workspace is
+    // local to this question and is reset by initDatabase when the next question opens.
+    const hasSampleSetup=!!String(currentQuestion.setup_sql||'').trim();
+    isolatedDb=hasSampleSetup?new SQLModule.Database(db.export()):db;
     const statements=isolatedDb.exec(query);
     if(!statements.length){
       if(!String(currentQuestion.setup_sql||'').trim()){
@@ -329,7 +332,7 @@ function runQuery(){
       renderResults(lastExecution);
     }
   }catch(error){lastExecution={error:error.message,success:false};renderResults(lastExecution);}
-  finally{if(isolatedDb)isolatedDb.close();}
+  finally{if(isolatedDb && isolatedDb!==db)isolatedDb.close();}
 }
 async function submitAnswer(){
   if(ADMIN_PREVIEW){toast('Submissions are disabled in admin preview mode.');return;}
