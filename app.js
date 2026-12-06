@@ -239,11 +239,11 @@ function renderResults(result){
   const panel=$('execution-panel'),content=$('execution-content'),status=$('execution-status');panel.classList.remove('hidden');
   if(result.error){status.textContent='ERROR';status.style.color='var(--red)';content.innerHTML=`<div class="sql-error">${escapeHtml(result.error)}</div>`;return;}
   status.textContent='EXECUTED';status.style.color='var(--green)';
-  if(!result.columns.length){content.innerHTML='<div class="result-note">Query executed successfully. No result set was returned (for example, a CREATE, INSERT or UPDATE statement).</div>';return;}
+  if(!result.columns.length){content.innerHTML='<div class="result-note">'+escapeHtml(result.note||'Query executed successfully. No result set was returned.')+'</div>';return;}
   const cols=result.columns;let html='<div style="overflow:auto"><table class="result-table"><thead><tr>'+cols.map(c=>`<th>${escapeHtml(c)}</th>`).join('')+'</tr></thead><tbody>';
   result.values.forEach(row=>{html+='<tr>'+row.map(v=>`<td>${escapeHtml(v===null?'NULL':v)}</td>`).join('')+'</tr>';});
   html+='</tbody></table></div>';
-  html+=`<div class="result-note">${result.values.length} row(s) returned.</div>`;content.innerHTML=html;
+  html+=`<div class="result-note">${escapeHtml(result.note||`${result.values.length} row(s) returned.`)}</div>`;content.innerHTML=html;
 }
 function scrubSqlForValidation(query){
   return query
@@ -270,10 +270,10 @@ function validateReadOnlyQuery(query){
 }
 function validateCreateTableQuery(query){
   const scrubbed=scrubSqlForValidation(query);
-  if(!/^\s*CREATE\s+(?:TEMP(?:ORARY)?\s+)?TABLE\b/i.test(scrubbed)){
-    throw new Error('This question has no sample database. Submit one CREATE TABLE statement.');
+  const statements=scrubbed.split(';').map(statement=>statement.trim()).filter(Boolean);
+  if(!statements.length || statements.some(statement=>!/^CREATE\s+TABLE\b/i.test(statement))){
+    throw new Error('This question has no sample database. Submit one or more CREATE TABLE statements only.');
   }
-  assertSingleSqlStatement(scrubbed);
 }
 function validateStudentQuery(query){
   if(String(currentQuestion.setup_sql||'').trim()) validateReadOnlyQuery(query);
@@ -291,7 +291,25 @@ function runQuery(){
     // checks, it cannot mutate the question's persistent in-memory dataset.
     isolatedDb=new SQLModule.Database(db.export());
     const statements=isolatedDb.exec(query);
-    if(!statements.length){lastExecution={columns:[],values:[],success:true};renderResults(lastExecution);}
+    if(!statements.length){
+      if(!String(currentQuestion.setup_sql||'').trim()){
+        const tableList=isolatedDb.exec("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name");
+        const schemaRows=[];
+        if(tableList.length){
+          tableList[0].values.forEach(row=>{
+            const tableName=String(row[0]);
+            const info=isolatedDb.exec(`PRAGMA table_info("${tableName.replace(/"/g,'""')}")`);
+            if(info.length) info[0].values.forEach(col=>schemaRows.push([tableName,col[1],col[2]||'',col[3]?'YES':'NO',col[5]?'YES':'NO']));
+          });
+        }
+        lastExecution=schemaRows.length
+          ? {columns:['TABLE','COLUMN','DATA TYPE','NOT NULL','PRIMARY KEY'],values:schemaRows,success:true,note:'CREATE TABLE statement(s) executed successfully. Review the created schema below.'}
+          : {columns:[],values:[],success:true,note:'SQL executed successfully.'};
+      }else{
+        lastExecution={columns:[],values:[],success:true,note:'Query executed successfully. No result set was returned.'};
+      }
+      renderResults(lastExecution);
+    }
     else{
       const last=statements[statements.length-1];
       lastExecution={columns:last.columns||[],values:last.values||[],success:true};
