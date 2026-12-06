@@ -152,7 +152,7 @@ async function apiSubmit(data){
   if(ADMIN_PREVIEW) throw new Error('Submissions are disabled in admin preview mode.');
   if(!API_URL){
     const local={...data,submission_id:`DEMO-${Date.now()}`,timestamp:new Date().toISOString()};
-    console.info('DEMO MODE: submission is not sent to Google Sheets.',local);
+    console.info('DEMO MODE: submission is not saved.',local);
     return {success:true,submission_id:local.submission_id,solution_sql:currentQuestion.solution_sql,solution_explanation:currentQuestion.solution_explanation,demo:true};
   }
   const response=await fetch(API_URL,{method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'submit',...data})});
@@ -373,7 +373,7 @@ async function submitAnswer(){
     const response=await apiSubmit(payload);
     submitted=true;currentSubmission={...payload,submission_id:response.submission_id};
     showSolution(response,dontKnow);
-    if(response.demo)toast('Demo mode: connect Google Sheets to save real submissions.');
+    if(response.demo)toast('Demo mode: submissions are not saved.');
   }catch(error){
     $('submit-query').disabled=false;$('run-query').disabled=false;$('submit-query').textContent='Submit answer →';
     $('submit-error').textContent=`Submission could not be saved: ${error.message}. Please try again.`;$('submit-error').classList.remove('hidden');
@@ -381,7 +381,7 @@ async function submitAnswer(){
 }
 function showSolution(response,dontKnow){
   $('submission-heading').textContent=dontKnow?'That’s okay. Let’s learn from the solution.':'Answer submitted!';
-  $('submission-subheading').textContent=API_URL?'Your response has been saved.':'Preview only: Google Sheets is not connected yet.';
+  $('submission-subheading').textContent=API_URL?'Your response has been saved.':'Preview only: submissions are not enabled.';
   $('solution-title').textContent=currentQuestion.title;
   $('solution-intro').textContent='Here is the official solution and a breakdown of how it works.';
   $('solution-code').textContent=response.solution_sql||currentQuestion.solution_sql||'Solution has not been added yet.';
@@ -435,6 +435,6 @@ document.addEventListener('keydown',event=>{if((event.ctrlKey||event.metaKey)&&e
     $('dont-know').title='Submissions are disabled in admin preview mode.';
     return;
   }
-  if(API_URL){setConnection(false,'Connecting to Google Sheets');try{await apiGetQuestions();setConnection(true,'Google Sheets connected');}catch(error){setConnection(false,'Google Sheets unavailable');console.error(error);}}
+  if(API_URL){setConnection(false,'Checking service');try{await apiGetQuestions();setConnection(true,'Ready to practise');}catch(error){setConnection(false,'Service unavailable');console.error(error);}}
   else{setConnection(false,'Demo mode');}
 })();
