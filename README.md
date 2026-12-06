@@ -54,10 +54,10 @@ Keep the first row headers unchanged. Add one row per question:
 |---|---|
 | `question_id` | Unique ID, e.g. Q002. Use letters, numbers, underscore or hyphen. |
 | `title` | The question shown to students. |
-| `description` | Full problem statement. |
+| `description` | Full problem statement. Supports Markdown paragraphs, headings, bold/italic text, lists, inline code and fenced code blocks. |
 | `difficulty` | Beginner, Intermediate or Advanced. |
 | `table_name` | Main table label shown in the UI. |
-| `setup_sql` | SQLite `CREATE TABLE` and `INSERT` statements. |
+| `setup_sql` | SQLite `CREATE TABLE` and `INSERT` statements for questions with sample data. Leave blank for `CREATE TABLE` practice so students start with an empty database. |
 | `simplified_explanation` | Your prewritten, plain-language explanation. |
 | `solution_sql` | Official SQLite solution. |
 | `solution_explanation` | Explanation shown with the solution. |
@@ -99,19 +99,29 @@ When `APPS_SCRIPT_URL` is blank, the app runs in demo mode with a sample questio
 4. Select branch `main` and folder `/ (root)`, then save.
 5. After deployment, visit `https://YOUR-USERNAME.github.io/sql-practice-hub/`.
 
-The frontend uses CodeMirror 6, SQL.js and public CDNs. A Content Security Policy in `index.html` restricts scripts and connections to the required origins. GitHub Pages does not let this static site set every HTTP response security header (for example, `frame-ancestors`); this is one reason not to treat the public page as an authenticated admin portal.
+The frontend uses a built-in SQL text editor, SQL.js and public CDNs. A Content Security Policy in `index.html` restricts scripts and connections to the required origins. GitHub Pages does not let this static site set every HTTP response security header (for example, `frame-ancestors`); this is one reason not to treat the public page as an authenticated admin portal.
 
 ## 6. Student workflow
 
 1. Student enters their name and email.
 2. The app loads active questions from the Apps Script endpoint.
-3. SQL.js creates a fresh in-memory SQLite database from that question's `setup_sql`.
-4. The student writes a query in CodeMirror and clicks **Run query**. The query is checked to allow read-only SELECT/CTE statements and is run against a disposable copy of the local practice database.
+3. SQL.js creates a fresh in-memory SQLite database from that question's `setup_sql`. If `setup_sql` is blank, the database starts empty for a table-creation exercise.
+4. The student writes SQL in the built-in editor and clicks **Run query**. Questions with a sample database accept read-only SELECT/CTE statements. Questions with blank `setup_sql` accept one `CREATE TABLE` statement so students can practise DDL.
 5. Student submits the query or selects **I don't know**.
 6. Apps Script validates the submission and appends student identity and answer status to the private `Submissions` tab.
 7. After the write succeeds, the backend returns the official solution and explanation.
 
-## 7. Important limitations
+## 7. Formatting student-facing question text
+
+The `description`, `simplified_explanation` and `solution_explanation` fields support basic Markdown. Use a blank line between paragraphs, `##` or `###` for headings, `**bold**`, `*italic*`, `- ` for bullet lists, `1. ` for numbered lists, backticks for inline code, three-backtick fences for code blocks, and `> ` for blockquotes. The student page escapes HTML and renders this supported Markdown subset; do not paste HTML into the fields.
+
+For a `CREATE TABLE` practice question, leave `setup_sql` blank. Set `table_name` to the table students are expected to create. The app starts with an empty SQLite database and permits one `CREATE TABLE` statement. DDL success is shown as successful execution with no result set, which is normal. For SELECT/JOIN/window-function practice questions, populate `setup_sql` with all required CREATE TABLE and INSERT statements.
+
+## 8. Updating the Student API after this release
+
+The student website frontend updates are committed to the `main` branch and are published through GitHub Pages. The Student API Apps Script backend also needs a small update so it preserves line breaks in descriptions and explanations. Open the existing `SQL Practice Hub - Student API` Apps Script project, replace its `Code.gs` contents with the current version in this repository, save, then choose **Deploy → Manage deployments → Edit → New version → Deploy**. Keep the student API configured as **Execute as: Me** and **Who has access: Anyone**; keep the spreadsheet Restricted. The existing `/exec` deployment URL remains the same.
+
+## 9. Important limitations
 
 - SQLite and SQL.js are free, but SQLite syntax is not Oracle SQL or PL/SQL.
 - The browser is controlled by the learner. Client-side execution output is not tamper-proof, and a learner can inspect public code and network requests.
