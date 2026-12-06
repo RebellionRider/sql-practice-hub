@@ -50,7 +50,95 @@ function showScreen(id){ screens.forEach(s => $(s).classList.toggle('hidden',s!=
 function toast(message){ const el=$('toast'); el.textContent=message; el.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.classList.remove('show'),2800); }
 function escapeHtml(value){ return String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function setConnection(online,label){ const el=$('connection-status'); el.classList.toggle('online',!!online); el.innerHTML=`<i></i>${escapeHtml(label)}`; }
-function formatText(text){ return escapeHtml(text).replace(/\n/g,'<br>'); }
+function formatInlineMarkdown(value){
+  let safe=escapeHtml(value);
+  const codeTokens=[];
+  safe=safe.replace(/`([^`\n]+)`/g,(_,code)=>{
+    const token='\u0000'+codeTokens.length+'\u0000';
+    codeTokens.push('<code>'+code+'</code>');
+    return token;
+  });
+  safe=safe.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');
+  safe=safe.replace(/__(.+?)__/g,'<strong>$1</strong>');
+  safe=safe.replace(/\*(?!\s)(.+?)(?<!\s)\*/g,'<em>$1</em>');
+  safe=safe.replace(/\u0000(\d+)\u0000/g,(_,index)=>codeTokens[Number(index)]||'');
+  return safe;
+}
+
+function formatText(value){
+  const lines=String(value==null?'':value).replace(/\r\n?/g,'\n').split('\n');
+  const blocks=[];
+  let paragraph=[];
+  let listType='';
+  let listItems=[];
+  let codeLines=null;
+
+  const flushParagraph=()=>{
+    if(paragraph.length){
+      blocks.push('<p>'+formatInlineMarkdown(paragraph.join(' '))+'</p>');
+      paragraph=[];
+    }
+  };
+  const flushList=()=>{
+    if(listItems.length){
+      const tag=listType==='ol'?'ol':'ul';
+      blocks.push('<'+tag+'>'+listItems.map(item=>'<li>'+formatInlineMarkdown(item)+'</li>').join('')+'</'+tag+'>');
+      listItems=[];
+      listType='';
+    }
+  };
+  const flushTextBlocks=()=>{flushParagraph();flushList();};
+
+  for(const rawLine of lines){
+    const line=rawLine.trim();
+    if(codeLines!==null){
+      if(/^\`\`\`/.test(line)){
+        blocks.push('<pre><code>'+escapeHtml(codeLines.join('\n'))+'</code></pre>');
+        codeLines=null;
+      }else{
+        codeLines.push(rawLine);
+      }
+      continue;
+    }
+    if(/^\`\`\`/.test(line)){
+      flushTextBlocks();
+      codeLines=[];
+      continue;
+    }
+    if(!line){
+      flushTextBlocks();
+      continue;
+    }
+    const heading=/^(#{1,3})\s+(.+)$/.exec(line);
+    if(heading){
+      flushTextBlocks();
+      const level=heading[1].length+1;
+      blocks.push('<h'+level+'>'+formatInlineMarkdown(heading[2])+'</h'+level+'>');
+      continue;
+    }
+    const unordered=/^[-*]\s+(.+)$/.exec(line);
+    const ordered=/^\d+[.)]\s+(.+)$/.exec(line);
+    if(unordered||ordered){
+      flushParagraph();
+      const nextType=ordered?'ol':'ul';
+      if(listType&&listType!==nextType)flushList();
+      listType=nextType;
+      listItems.push((unordered||ordered)[1]);
+      continue;
+    }
+    const quote=/^>\s?(.*)$/.exec(line);
+    if(quote){
+      flushTextBlocks();
+      blocks.push('<blockquote>'+formatInlineMarkdown(quote[1])+'</blockquote>');
+      continue;
+    }
+    flushList();
+    paragraph.push(line);
+  }
+  flushTextBlocks();
+  if(codeLines!==null)blocks.push('<pre><code>'+escapeHtml(codeLines.join('\n'))+'</code></pre>');
+  return blocks.join('');
+}
 
 async function apiGetQuestions(){
   if(!API_URL) return DEMO_QUESTIONS;
@@ -113,11 +201,12 @@ async function initDatabase(question){
   const SQL=await window.initSqlJs({locateFile:file=>`https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/${file}`});
   SQLModule=SQL;
   db=new SQL.Database();
-  db.run(question.setup_sql || '');
+  const setupSql=String(question.setup_sql||'').trim();
+  if(setupSql) db.run(setupSql);
 }
 function renderSchema(){
   const tables=db.exec("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name");
-  if(!tables.length){$('schema-preview').innerHTML='<p class="muted">No sample tables were configured for this question.</p>';return;}
+  if(!tables.length){const message=String(currentQuestion.setup_sql||'').trim()?'No sample tables were configured for this question.':'No sample database is provided. Create the required table(s) as part of this exercise.';$('schema-preview').innerHTML='<p class="muted">'+escapeHtml(message)+'</p>';return;}
   let html='';
   tables[0].values.forEach(row=>{
     const table=row[0];
@@ -134,7 +223,7 @@ function renderQuestion(){
   $('question-number').textContent=`QUESTION ${String(questionIndex+1).padStart(2,'0')}`;
   $('difficulty-badge').textContent=(currentQuestion.difficulty||'PRACTICE').toUpperCase();
   $('question-title').textContent=currentQuestion.title||'Untitled question';
-  $('question-description').textContent=currentQuestion.description||'';
+  $('question-description').innerHTML=formatText(currentQuestion.description||'');
   $('table-name-label').textContent=currentQuestion.table_name||'PRACTICE DATA';
   $('simplified-content').innerHTML=formatText(currentQuestion.simplified_explanation||'A simplified explanation has not been added for this question.');
   $('simplified-box').classList.add('hidden');$('simplify-button').innerHTML='<span class="bulb-icon">✧</span> Simplify question <span class="button-chevron">⌄</span>';
@@ -156,24 +245,39 @@ function renderResults(result){
   html+='</tbody></table></div>';
   html+=`<div class="result-note">${result.values.length} row(s) returned.</div>`;content.innerHTML=html;
 }
-function validateReadOnlyQuery(query){
-  // Strip comments, string literals, and quoted identifiers before checking tokens.
-  // This prevents a keyword inside a text value from triggering the safety check.
-  const scrubbed = query
+function scrubSqlForValidation(query){
+  return query
     .replace(/--[^\r\n]*/g, ' ')
     .replace(/\/\*[\s\S]*?\*\//g, ' ')
     .replace(/'(?:''|[^'])*'/g, "''")
     .replace(/"(?:""|[^"])*"/g, '""')
     .replace(/`(?:``|[^`])*`/g, '``')
     .replace(/\[(?:[^\]]|\]\])*\]/g, '[]');
+}
+function assertSingleSqlStatement(scrubbed){
+  const withoutFinalSemicolon=scrubbed.trim().replace(/;\s*$/, '');
+  if(withoutFinalSemicolon.includes(';')) throw new Error('Run one SQL statement at a time.');
+}
+function validateReadOnlyQuery(query){
+  const scrubbed=scrubSqlForValidation(query);
   if(!/^\s*(SELECT|WITH)\b/i.test(scrubbed)){
-    throw new Error('Only read-only SELECT queries and SELECT-based CTEs are allowed.');
+    throw new Error('Only read-only SELECT queries and SELECT-based CTEs are allowed for questions with a sample database.');
   }
   if(/\b(INSERT|UPDATE|DELETE|REPLACE|CREATE|ALTER|DROP|ATTACH|DETACH|PRAGMA|VACUUM|REINDEX|ANALYZE|TRIGGER|VIEW|INDEX|BEGIN|COMMIT|ROLLBACK|SAVEPOINT|RELEASE)\b/i.test(scrubbed)){
-    throw new Error('This practice editor only allows read-only SELECT queries.');
+    throw new Error('This question only allows read-only SELECT queries.');
   }
-  const withoutFinalSemicolon = scrubbed.trim().replace(/;\s*$/, '');
-  if(withoutFinalSemicolon.includes(';')) throw new Error('Run one SQL query at a time.');
+  assertSingleSqlStatement(scrubbed);
+}
+function validateCreateTableQuery(query){
+  const scrubbed=scrubSqlForValidation(query);
+  if(!/^\s*CREATE\s+(?:TEMP(?:ORARY)?\s+)?TABLE\b/i.test(scrubbed)){
+    throw new Error('This question has no sample database. Submit one CREATE TABLE statement.');
+  }
+  assertSingleSqlStatement(scrubbed);
+}
+function validateStudentQuery(query){
+  if(String(currentQuestion.setup_sql||'').trim()) validateReadOnlyQuery(query);
+  else validateCreateTableQuery(query);
 }
 
 function runQuery(){
@@ -182,7 +286,7 @@ function runQuery(){
   if(!db || !SQLModule){toast('The practice database is still loading. Try again in a moment.');return;}
   let isolatedDb=null;
   try{
-    validateReadOnlyQuery(query);
+    validateStudentQuery(query);
     // Run against a disposable copy. Even if a query bypassed the simple token
     // checks, it cannot mutate the question's persistent in-memory dataset.
     isolatedDb=new SQLModule.Database(db.export());
