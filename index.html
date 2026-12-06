@@ -12,10 +12,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20261202-desktop-readable" />
+  <link rel="stylesheet" href="styles.css?v=20261206-markdown-ddl" />
   <script src="config.js?v=20261205-sheets-url"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
-  <script type="module" src="app.js?v=20261206-admin-preview"></script>
+  <script type="module" src="app.js?v=20261206-markdown-ddl"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -73,7 +73,7 @@
               <span id="difficulty-badge" class="difficulty-badge">INTERMEDIATE</span>
             </div>
             <h2 id="question-title">Loading question...</h2>
-            <p id="question-description" class="question-description"></p>
+            <div id="question-description" class="question-description markdown-content"></div>
             <div class="data-section">
               <div class="section-heading"><span>DATASET</span><span id="table-name-label" class="table-name-label">EMPLOYEES</span></div>
               <div id="schema-preview" class="schema-preview"><div class="loading-line"></div></div>
@@ -81,7 +81,7 @@
             <button id="simplify-button" class="button button-subtle button-full" type="button"><span class="bulb-icon">✧</span> Simplify question <span class="button-chevron">⌄</span></button>
             <div id="simplified-box" class="simplified-box hidden">
               <div class="simplified-heading"><span>✧</span> LET'S BREAK IT DOWN</div>
-              <div id="simplified-content"></div>
+              <div id="simplified-content" class="markdown-content"></div>
             </div>
           </section>
 
@@ -119,7 +119,7 @@
             <p id="solution-intro" class="muted"></p>
             <div class="solution-code-header"><span>SQL SOLUTION</span><button id="copy-solution" class="text-button" type="button">Copy query</button></div>
             <pre class="solution-code"><code id="solution-code"></code></pre>
-            <div class="explanation-block"><div class="explanation-title">UNDERSTANDING THE SOLUTION</div><div id="solution-explanation"></div></div>
+            <div class="explanation-block"><div class="explanation-title">UNDERSTANDING THE SOLUTION</div><div id="solution-explanation" class="markdown-content"></div></div>
             <div class="solution-bottom"><span class="learning-tag">✦ Keep practising</span><button id="next-question" class="button button-primary" type="button">Next question <span>→</span></button></div>
           </section>
           <aside class="submission-aside panel">
