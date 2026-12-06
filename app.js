@@ -184,7 +184,7 @@ function initEditor(){
     });
     fallback.dataset.listenerReady='true';
   }
-  $('editor-hint').textContent='SQL editor';
+  $('editor-hint').textContent=String(currentQuestion?.setup_sql||'').trim()?'SQL editor':'Empty database · CREATE TABLE, INSERT, SELECT';
 }
 function getQuery(){return $('sql-fallback').value;}
 function setQuery(value){
@@ -271,8 +271,21 @@ function validateReadOnlyQuery(query){
 function validateCreateTableQuery(query){
   const scrubbed=scrubSqlForValidation(query);
   const statements=scrubbed.split(';').map(statement=>statement.trim()).filter(Boolean);
-  if(!statements.length || statements.some(statement=>!/^CREATE\s+TABLE\b/i.test(statement))){
-    throw new Error('This question has no sample database. Submit one or more CREATE TABLE statements only.');
+  if(!statements.length){
+    throw new Error('Enter a CREATE TABLE statement before running your SQL.');
+  }
+  for(const statement of statements){
+    if(/^CREATE\s+(?:TEMP(?:ORARY)?\s+)?TABLE\b/i.test(statement)){
+      continue;
+    }
+    if(/^INSERT\s+(?:OR\s+(?:ROLLBACK|ABORT|REPLACE|FAIL|IGNORE)\s+)?INTO\b/i.test(statement)){
+      continue;
+    }
+    if(/^\s*(SELECT|WITH)\b/i.test(statement)){
+      validateReadOnlyQuery(statement);
+      continue;
+    }
+    throw new Error('For this CREATE TABLE exercise, use CREATE TABLE, INSERT INTO, and read-only SELECT statements only.');
   }
 }
 function validateStudentQuery(query){
@@ -303,7 +316,7 @@ function runQuery(){
           });
         }
         lastExecution=schemaRows.length
-          ? {columns:['TABLE','COLUMN','DATA TYPE','NOT NULL','PRIMARY KEY'],values:schemaRows,success:true,note:'CREATE TABLE statement(s) executed successfully. Review the created schema below.'}
+          ? {columns:['TABLE','COLUMN','DATA TYPE','NOT NULL','PRIMARY KEY'],values:schemaRows,success:true,note:'CREATE TABLE / INSERT statement(s) executed successfully. Run a SELECT to inspect inserted rows. Review the created schema below.'}
           : {columns:[],values:[],success:true,note:'SQL executed successfully.'};
       }else{
         lastExecution={columns:[],values:[],success:true,note:'Query executed successfully. No result set was returned.'};
