@@ -120,3 +120,29 @@
   .submission-detail b { font-size: 12px; }
   .site-footer { font-size: 11px; }
 }
+
+
+/* Student-facing Markdown content formatting */
+.markdown-content p { margin: 0 0 12px; }
+.markdown-content p:last-child { margin-bottom: 0; }
+.markdown-content h2,
+.markdown-content h3,
+.markdown-content h4 { color: #e8efff; line-height: 1.35; margin: 16px 0 8px; }
+.markdown-content h2 { font-size: 1.18em; }
+.markdown-content h3 { font-size: 1.08em; }
+.markdown-content h4 { font-size: 1em; }
+.markdown-content ul,
+.markdown-content ol { padding-left: 24px; margin: 9px 0 14px; }
+.markdown-content li { padding-left: 3px; margin: 5px 0; }
+.markdown-content strong { color: #f1f5ff; font-weight: 700; }
+.markdown-content em { color: #dce7fb; }
+.markdown-content code { font-family: var(--mono); color: #b8d0ff; background: #1a2940; border: 1px solid #2c3f5e; border-radius: 4px; padding: 1px 5px; font-size: .92em; }
+.markdown-content pre { margin: 12px 0 15px; padding: 14px; overflow: auto; white-space: pre; background: #09111f; border: 1px solid #2a3b57; border-radius: 8px; color: #d7e4fa; font: 12px/1.7 var(--mono); }
+.markdown-content pre code { display: block; padding: 0; border: 0; background: transparent; color: inherit; white-space: pre; }
+.markdown-content blockquote { margin: 10px 0; padding: 8px 13px; border-left: 3px solid #779de8; background: #17243a; color: #c8d7ef; border-radius: 0 6px 6px 0; }
+.question-description.markdown-content h2,
+.question-description.markdown-content h3,
+.question-description.markdown-content h4 { margin-top: 12px; }
+@media (max-width: 650px) {
+  .markdown-content pre { font-size: 12px; padding: 12px; }
+}
