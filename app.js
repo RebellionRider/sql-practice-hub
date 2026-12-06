@@ -298,6 +298,7 @@ function runQuery(){
   if(!$('dont-know').checked && !query){toast('Write a SQL query before running it.');return;}
   if(!db || !SQLModule){toast('The practice database is still loading. Try again in a moment.');return;}
   let isolatedDb=null;
+  let savepointOpen=false;
   try{
     validateStudentQuery(query);
     // Sample-data questions run in a disposable read-only copy. Empty-database
@@ -306,7 +307,15 @@ function runQuery(){
     // local to this question and is reset by initDatabase when the next question opens.
     const hasSampleSetup=!!String(currentQuestion.setup_sql||'').trim();
     isolatedDb=hasSampleSetup?new SQLModule.Database(db.export()):db;
+    if(!hasSampleSetup){
+      isolatedDb.exec('SAVEPOINT sql_hub_student_run');
+      savepointOpen=true;
+    }
     const statements=isolatedDb.exec(query);
+    if(savepointOpen){
+      isolatedDb.exec('RELEASE sql_hub_student_run');
+      savepointOpen=false;
+    }
     if(!statements.length){
       if(!String(currentQuestion.setup_sql||'').trim()){
         const tableList=isolatedDb.exec("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name");
@@ -335,7 +344,15 @@ function runQuery(){
       const normalized=query.trim();
       if(normalized && practiceHistory[practiceHistory.length-1]!==normalized) practiceHistory.push(normalized);
     }
-  }catch(error){lastExecution={error:error.message,success:false};renderResults(lastExecution);}
+  }catch(error){
+    if(savepointOpen && isolatedDb===db){
+      try{isolatedDb.exec('ROLLBACK TO sql_hub_student_run');isolatedDb.exec('RELEASE sql_hub_student_run');}
+      catch(rollbackError){console.warn('Could not roll back the failed practice script.',rollbackError);}
+      savepointOpen=false;
+    }
+    lastExecution={error:error.message,success:false};
+    renderResults(lastExecution);
+  }
   finally{if(isolatedDb && isolatedDb!==db)isolatedDb.close();}
 }
 async function submitAnswer(){
