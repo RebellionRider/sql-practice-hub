@@ -177,3 +177,28 @@
  .practice-heading-actions .progress-wrap{width:100%;margin:0}
  .practice-heading-actions .button{width:100%}
 }
+
+
+/* Student chapter question list */
+.question-list-screen{padding:46px 0 40px;min-height:calc(100vh - 142px)}
+.question-list-heading{margin-bottom:24px}
+.question-list-heading>.button{margin-bottom:25px}
+.question-list-heading h1{font-size:32px;letter-spacing:-1px;margin:9px 0 5px;color:#edf2fb}
+.question-list-description{margin:0;color:#a6b3c8;font-size:14px;line-height:1.6}
+.section-question-list{display:grid;gap:11px;max-width:900px}
+.section-question-card{width:100%;display:grid;grid-template-columns:54px minmax(0,1fr) auto;align-items:center;gap:16px;text-align:left;padding:16px 18px;border:1px solid var(--border);border-radius:12px;background:linear-gradient(145deg,rgba(20,31,52,.97),rgba(15,24,42,.97));color:var(--text);cursor:pointer;transition:border-color .18s ease,background .18s ease,transform .18s ease}
+.section-question-card:hover{border-color:#638bd6;background:linear-gradient(145deg,#1a2c49,#121e33);transform:translateY(-1px)}
+.section-question-card:focus-visible{outline:2px solid #83aaff;outline-offset:3px}
+.section-question-number{height:42px;width:42px;border-radius:10px;background:#1c2d49;display:grid;place-items:center;color:#9bb9f5;font:600 12px var(--mono)}
+.section-question-main{min-width:0;display:grid;gap:6px}
+.section-question-title{font-size:15px;line-height:1.45;font-weight:600;overflow-wrap:anywhere}
+.section-question-meta{font-size:11px;color:#91a3bf;display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.section-question-arrow{color:#9bb9f5;font-size:20px;padding:0 4px}
+@media(max-width:650px){
+ .question-list-screen{padding:30px 0}
+ .question-list-heading h1{font-size:28px}
+ .section-question-card{grid-template-columns:42px minmax(0,1fr) auto;gap:11px;padding:13px}
+ .section-question-number{width:36px;height:36px}
+ .section-question-title{font-size:14px}
+ .section-question-meta{font-size:10px}
+}
