@@ -48,6 +48,7 @@ let student = null, questions = [], allQuestions = [], sections = [], currentSec
 let db = null, SQLModule = null, editor = null, lastExecution = null, submitted = false, currentSubmission = null, practiceHistory = [];
 const attemptTrackedQuestions = new Set();
 let toastTimer = null;
+let questionCatalogPromise = null;
 
 function showScreen(id){ screens.forEach(s => $(s).classList.toggle('hidden',s!==id)); }
 function toast(message){ const el=$('toast'); el.textContent=message; el.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.classList.remove('show'),2800); }
@@ -159,6 +160,18 @@ async function apiGetQuestions(){
     throw new Error('Chapter information is not available yet. Please try again later.');
   }
   return {sections:payload.sections,questions:payload.questions};
+}
+
+function getQuestionCatalog(){
+  // Load the question catalog once per page visit while the student reads
+  // the sign-in screen, then reuse it after registration succeeds.
+  if(!questionCatalogPromise){
+    questionCatalogPromise=apiGetQuestions().catch(error=>{
+      questionCatalogPromise=null;
+      throw error;
+    });
+  }
+  return questionCatalogPromise;
 }
 
 async function apiPostAction(payload){
@@ -569,18 +582,28 @@ function showSolution(response,dontKnow){
 
 $('registration-form').addEventListener('submit',async event=>{
   event.preventDefault();
+  const form=event.currentTarget;
+  const submitButton=form.querySelector('button[type="submit"]');
+  if(submitButton.disabled) return;
   const name=$('student-name').value.trim(),email=$('student-email').value.trim().toLowerCase();
   if(!name||!email||!/^\S+@\S+\.\S+$/.test(email)){toast('Enter a valid name and email address.');return;}
   student={name,email};$('student-chip-name').textContent=name;$('student-initials').textContent=name.split(/\s+/).slice(0,2).map(p=>p[0]).join('').toUpperCase();$('student-chip').classList.remove('hidden');
   $('footer-student').textContent=name;
+  submitButton.disabled=true;
+  submitButton.textContent='Setting up your practice...';
+  form.setAttribute('aria-busy','true');
   try{
-    await apiRegisterStudent(name,email);
-    const loaded=await apiGetQuestions();
+    const [registration,loaded]=await Promise.all([apiRegisterStudent(name,email),getQuestionCatalog()]);
     sections=loaded.sections||[];
     allQuestions=(loaded.questions||[]).filter(q=>q.active===true||String(q.active).toLowerCase()==='true'||q.active===undefined);
     allQuestions=allQuestions.map(q=>({...q,section_id:String(q.section_id||'general'),section_name:String(q.section_name||'General')}));
     renderSectionChooser();
   }catch(error){toast(error.message);setConnection(false,'Connection issue');}
+  finally{
+    submitButton.disabled=false;
+    submitButton.innerHTML='Start practising <span>→</span>';
+    form.removeAttribute('aria-busy');
+  }
 });
 $('simplify-button').addEventListener('click',()=>{const box=$('simplified-box');box.classList.toggle('hidden');$('simplify-button').innerHTML=box.classList.contains('hidden')?'<span class="bulb-icon">✧</span> Simplify question <span class="button-chevron">⌄</span>':'<span class="bulb-icon">✧</span> Hide explanation <span class="button-chevron">⌃</span>';});
 $('run-query').addEventListener('click',runQuery);
@@ -617,6 +640,6 @@ document.addEventListener('keydown',event=>{if((event.ctrlKey||event.metaKey)&&e
     $('dont-know').title='Submissions are disabled in admin preview mode.';
     return;
   }
-  if(API_URL){setConnection(false,'Checking service');try{await apiGetQuestions();setConnection(true,'Ready to practise');}catch(error){setConnection(false,'Service unavailable');console.error(error);}}
+  if(API_URL){setConnection(false,'Checking service');try{await getQuestionCatalog();setConnection(true,'Ready to practise');}catch(error){setConnection(false,'Service unavailable');console.error(error);}}
   else{setConnection(false,'Demo mode');}
 })();
