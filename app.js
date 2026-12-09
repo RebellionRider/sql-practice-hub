@@ -154,19 +154,10 @@ async function apiGetQuestions(){
   if(!response.ok) throw new Error(`Could not load questions (${response.status}).`);
   const payload=await response.json();
   if(!payload.success) throw new Error(payload.error || 'Could not load questions.');
-  const loadedQuestions=payload.questions||[];
-  let loadedSections=Array.isArray(payload.sections)?payload.sections:[];
-  // Compatibility fallback while the owner updates the Student API deployment.
-  if(!loadedSections.length && loadedQuestions.length){
-    const grouped=new Map();
-    loadedQuestions.forEach(q=>{
-      const id=String(q.section_id||'general');
-      if(!grouped.has(id)) grouped.set(id,{section_id:id,section_name:String(q.section_name|| (id==='general'?'General':id)),active:true,sort_order:grouped.size+1,question_count:0});
-      grouped.get(id).question_count++;
-    });
-    loadedSections=Array.from(grouped.values());
+  if(!Array.isArray(payload.sections)||!Array.isArray(payload.questions)){
+    throw new Error('Chapter information is not available yet. Please try again later.');
   }
-  return {sections:loadedSections,questions:loadedQuestions};
+  return {sections:payload.sections,questions:payload.questions};
 }
 
 async function apiSubmit(data){
