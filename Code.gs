@@ -335,7 +335,7 @@ function handleRegistrationEvent_(payload, eventType) {
   const name = cleanText_(payload.student_name, HUB.MAX_NAME);
   const email = cleanText_(payload.student_email, HUB.MAX_EMAIL).toLowerCase();
   if (name.length < 2) throw new Error('Please provide a valid name.');
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) throw new Error('Please provide a valid email address.');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Please provide a valid email address.');
 
   const ss = getSpreadsheet_();
   const sheet = ss.getSheetByName(HUB.REGISTRATIONS_SHEET);
