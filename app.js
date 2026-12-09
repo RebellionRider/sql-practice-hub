@@ -46,6 +46,7 @@ const $ = (id) => document.getElementById(id);
 const screens = ['welcome-screen','section-screen','practice-screen','solution-screen','empty-screen'];
 let student = null, questions = [], allQuestions = [], sections = [], currentSection = null, questionIndex = 0, currentQuestion = null;
 let db = null, SQLModule = null, editor = null, lastExecution = null, submitted = false, currentSubmission = null, practiceHistory = [];
+const attemptTrackedQuestions = new Set();
 let toastTimer = null;
 
 function showScreen(id){ screens.forEach(s => $(s).classList.toggle('hidden',s!==id)); }
@@ -158,6 +159,21 @@ async function apiGetQuestions(){
     throw new Error('Chapter information is not available yet. Please try again later.');
   }
   return {sections:payload.sections,questions:payload.questions};
+}
+
+async function apiPostAction(payload){
+  if(!API_URL) return {success:true,demo:true};
+  const response=await fetch(API_URL,{method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(payload)});
+  if(!response.ok) throw new Error(`Request failed (${response.status}).`);
+  const result=await response.json();
+  if(!result.success) throw new Error(result.error||'The request could not be completed.');
+  return result;
+}
+async function apiRegisterStudent(name,email){
+  return apiPostAction({action:'register',student_name:name,student_email:email});
+}
+async function apiTrackPractice(name,email,questionId){
+  return apiPostAction({action:'activity',student_name:name,student_email:email,question_id:questionId});
 }
 
 async function apiSubmit(data){
@@ -281,6 +297,50 @@ function renderSectionChooser(){
   showScreen('section-screen');
 }
 
+function renderSectionQuestionList(){
+  $('question-list-title').textContent=currentSection?currentSection.section_name:'Chapter';
+  const host=$('section-questions');
+  host.replaceChildren();
+  questions.forEach((question,index)=>{
+    const card=document.createElement('button');
+    card.type='button';
+    card.className='section-question-card';
+
+    const number=document.createElement('span');
+    number.className='section-question-number';
+    number.textContent=String(index+1).padStart(2,'0');
+
+    const main=document.createElement('span');
+    main.className='section-question-main';
+    const title=document.createElement('span');
+    title.className='section-question-title';
+    title.textContent=question.title||'Untitled question';
+
+    const meta=document.createElement('span');
+    meta.className='section-question-meta';
+    const difficulty=document.createElement('span');
+    difficulty.textContent=String(question.difficulty||'Practice');
+    meta.appendChild(difficulty);
+    if(question.table_name){
+      const table=document.createElement('span');
+      table.textContent='Table: '+question.table_name;
+      meta.appendChild(table);
+    }
+    main.append(title,meta);
+
+    const arrow=document.createElement('span');
+    arrow.className='section-question-arrow';
+    arrow.textContent='›';
+    arrow.setAttribute('aria-hidden','true');
+
+    card.append(number,main,arrow);
+    card.setAttribute('aria-label','Open question '+(index+1)+': '+(question.title||'Untitled question'));
+    card.addEventListener('click',()=>openQuestion(index));
+    host.appendChild(card);
+  });
+  showScreen('question-list-screen');
+}
+
 async function openSection(sectionId){
   currentSection=sections.find(section=>String(section.section_id)===String(sectionId))||null;
   if(!currentSection || !(currentSection.active===true||String(currentSection.active).toLowerCase()==='true')){
@@ -298,9 +358,21 @@ async function openSection(sectionId){
     return;
   }
   questionIndex=0;
+  renderSectionQuestionList();
+}
+
+async function openQuestion(index){
+  if(index<0||index>=questions.length) return;
+  questionIndex=index;
   renderQuestion();
   showScreen('practice-screen');
   await initEditor();
+}
+
+function returnToQuestionList(){
+  if(db){db.close();db=null;}
+  lastExecution=null;
+  renderSectionQuestionList();
 }
 
 function returnToSections(){
@@ -314,7 +386,7 @@ function returnToSections(){
 function renderQuestion(){
   currentQuestion=questions[questionIndex];submitted=false;lastExecution=null;currentSubmission=null;practiceHistory=[];
   $('practice-section-label').textContent=(currentSection&&currentSection.section_name)||currentQuestion.section_name||'SQL CHALLENGE';
-  $('back-to-sections').classList.toggle('hidden',!!ADMIN_PREVIEW);
+  $('back-to-question-list').classList.toggle('hidden',!!ADMIN_PREVIEW);
   $('question-number').textContent=`QUESTION ${String(questionIndex+1).padStart(2,'0')}`;
   $('difficulty-badge').textContent=(currentQuestion.difficulty||'PRACTICE').toUpperCase();
   $('question-title').textContent=currentQuestion.title||'Untitled question';
@@ -394,6 +466,14 @@ function runQuery(){
   if(!db || !SQLModule){toast('The practice database is still loading. Try again in a moment.');return;}
   let isolatedDb=null;
   let savepointOpen=false;
+  const attemptKey=String(student?.email||'').toLowerCase()+'|'+String(currentQuestion?.question_id||'');
+  if(API_URL && student && currentQuestion && !attemptTrackedQuestions.has(attemptKey)){
+    attemptTrackedQuestions.add(attemptKey);
+    apiTrackPractice(student.name,student.email,currentQuestion.question_id).catch(error=>{
+      attemptTrackedQuestions.delete(attemptKey);
+      console.warn('Could not record practice activity.',error);
+    });
+  }
   try{
     validateStudentQuery(query);
     // Sample-data questions run in a disposable read-only copy. Empty-database
@@ -482,7 +562,7 @@ function showSolution(response,dontKnow){
   $('solution-code').textContent=response.solution_sql||currentQuestion.solution_sql||'Solution has not been added yet.';
   $('solution-explanation').innerHTML=formatText(response.solution_explanation||currentQuestion.solution_explanation||'No explanation has been added yet.');
   $('summary-name').textContent=student.name;$('summary-email').textContent=student.email;$('summary-question').textContent=currentQuestion.question_id;$('summary-status').textContent=dontKnow?'I don’t know':'Submitted';
-  $('next-question').textContent=questionIndex<questions.length-1?'Next question →':'Back to chapters →';
+  $('next-question').textContent=questionIndex<questions.length-1?'Next question →':'Back to questions →';
   $('progress-percent').textContent='100%';$('progress-bar').style.width='100%';
   showScreen('solution-screen');
 }
@@ -494,6 +574,7 @@ $('registration-form').addEventListener('submit',async event=>{
   student={name,email};$('student-chip-name').textContent=name;$('student-initials').textContent=name.split(/\s+/).slice(0,2).map(p=>p[0]).join('').toUpperCase();$('student-chip').classList.remove('hidden');
   $('footer-student').textContent=name;
   try{
+    await apiRegisterStudent(name,email);
     const loaded=await apiGetQuestions();
     sections=loaded.sections||[];
     allQuestions=(loaded.questions||[]).filter(q=>q.active===true||String(q.active).toLowerCase()==='true'||q.active===undefined);
@@ -506,8 +587,9 @@ $('run-query').addEventListener('click',runQuery);
 $('submit-query').addEventListener('click',submitAnswer);
 $('clear-query').addEventListener('click',()=>{resetEditor();toast('Editor cleared.');});
 $('dont-know').addEventListener('change',event=>{const checked=event.target.checked;$('run-query').disabled=checked;$('clear-query').disabled=checked;if(checked){setQuery('');lastExecution=null;$('execution-panel').classList.add('hidden');}else if(!getQuery().trim()){setQuery('-- Write your SQL query here\n');}});
-$('next-question').addEventListener('click',()=>{if(questionIndex<questions.length-1){questionIndex++;renderQuestion();showScreen('practice-screen');}else{returnToSections();}});
-$('back-to-sections').addEventListener('click',returnToSections);
+$('next-question').addEventListener('click',()=>{if(questionIndex<questions.length-1){questionIndex++;renderQuestion();showScreen('practice-screen');}else{returnToQuestionList();}});
+$('questions-back-to-chapters').addEventListener('click',returnToSections);
+$('back-to-question-list').addEventListener('click',returnToQuestionList);
 $('copy-solution').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('solution-code').textContent);toast('Solution copied.');}catch{toast('Could not access clipboard in this browser.');}});
 document.addEventListener('keydown',event=>{if((event.ctrlKey||event.metaKey)&&event.key==='Enter'&&!$('practice-screen').classList.contains('hidden')){event.preventDefault();runQuery();}});
 
