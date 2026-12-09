@@ -156,6 +156,39 @@ function setupRegistrationsSheet() {
   return 'Registrations tab is ready. Existing question data was not changed.';
 }
 
+/**
+ * Run this owner-only diagnostic from the Student API editor.
+ * It checks the required tabs and header rows without changing any student data.
+ */
+function testStudentApiSetup() {
+  const ss = getSpreadsheet_();
+  const expected = [
+    [HUB.QUESTIONS_SHEET, QUESTION_HEADERS],
+    [HUB.SECTIONS_SHEET, SECTION_HEADERS],
+    [HUB.SUBMISSIONS_SHEET, SUBMISSION_HEADERS],
+    [HUB.REGISTRATIONS_SHEET, REGISTRATION_HEADERS]
+  ];
+  const results = expected.map(([name, headers]) => {
+    const sheet = ss.getSheetByName(name);
+    if (!sheet) return { sheet: name, status: 'MISSING' };
+    if (sheet.getLastRow() < 1) return { sheet: name, status: 'EMPTY' };
+    const actual = sheet.getRange(1, 1, 1, headers.length).getDisplayValues()[0]
+      .map(value => String(value || '').trim());
+    const matches = headers.every((header, index) => actual[index] === header);
+    return { sheet: name, status: matches ? 'OK' : 'HEADER_MISMATCH' };
+  });
+  const failed = results.filter(result => result.status !== 'OK');
+  const report = {
+    status: failed.length ? 'CHECK_REQUIRED' : 'READY',
+    sheets: results
+  };
+  console.log(JSON.stringify(report));
+  if (failed.length) {
+    throw new Error('Student API setup check failed: ' + failed.map(item => item.sheet + ' (' + item.status + ')').join(', '));
+  }
+  return 'Student API setup is ready. Required tabs and headers are correct.';
+}
+
 function getSpreadsheet_() {
   const id = PropertiesService.getScriptProperties().getProperty(HUB.SPREADSHEET_PROPERTY);
   if (!id) throw new Error('The backend has not been configured by its owner.');
@@ -446,7 +479,14 @@ function safeSheetText_(v) {
 }
 function safeError_(err) { return String(err && err.message ? err.message : err).slice(0, 300); }
 function publicError_(message) {
-  if (/wait a few|limit reached|valid name|valid email|write a query|no longer available|invalid|choose/.test(message.toLowerCase())) return message;
-  return 'Your submission could not be processed. Please try again later.';
+  const lower = String(message || '').toLowerCase();
+  if (/wait a few|limit reached|valid name|valid email|write a query|no longer available|invalid|choose|practice section is no longer available/.test(lower)) return message;
+  if (/registration tracking is not initialized|run setupregistrationssheet|backend setup is incomplete/.test(lower)) {
+    return 'Student records are not fully configured yet. Please contact your instructor.';
+  }
+  if (/lock timeout|timed out|too many times|quota/.test(lower)) {
+    return 'The practice service is temporarily busy. Please try again shortly.';
+  }
+  return 'Your answer could not be saved. Please try again, and contact your instructor if the problem continues.';
 }
 function json_(data) { return ContentService.createTextOutput(JSON.stringify(data)).setMimeType(ContentService.MimeType.JSON); }
