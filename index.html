@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="styles.css?v=20261209-section-cards" />
   <script src="config.js?v=20261205-sheets-url"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
-  <script type="module" src="app.js?v=20261209-sections-chapters-v2"></script>
+  <script type="module" src="app.js?v=20261209-question-list-registration"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -66,6 +66,16 @@
         <div id="student-sections" class="student-sections" aria-label="Available practice chapters"></div>
       </section>
 
+      <section id="question-list-screen" class="question-list-screen hidden">
+        <div class="question-list-heading">
+          <button id="questions-back-to-chapters" class="button button-subtle" type="button">← Chapters</button>
+          <div class="eyebrow"><span class="eyebrow-dot"></span> CHAPTER QUESTIONS</div>
+          <h1 id="question-list-title">Day 1</h1>
+          <p class="question-list-description">Choose a question to start practising.</p>
+        </div>
+        <div id="section-questions" class="section-question-list" aria-label="Questions in this chapter"></div>
+      </section>
+
       <section id="practice-screen" class="practice-screen hidden">
         <div class="practice-heading">
           <div>
@@ -73,7 +83,7 @@
             <h1>Practice makes <span>progress.</span></h1>
           </div>
           <div class="practice-heading-actions">
-            <button id="back-to-sections" class="button button-subtle" type="button">← Chapters</button>
+            <button id="back-to-question-list" class="button button-subtle" type="button">← Questions</button>
             <div class="progress-wrap"><div class="progress-label"><span id="progress-text">QUESTION 1 OF 1</span><span id="progress-percent">0%</span></div><div class="progress-track"><div id="progress-bar" class="progress-bar"></div></div></div>
           </div>
         </div>
