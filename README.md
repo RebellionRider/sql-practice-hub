@@ -105,13 +105,16 @@ The frontend uses a built-in SQL text editor, SQL.js and public CDNs. A Content 
 ## 6. Student workflow
 
 1. Student enters their name and email.
-2. The app loads only enabled chapters and published questions from the Apps Script endpoint.
+2. The app records the signup in the private `Registrations` tab, then loads only enabled chapters and published questions.
 3. The student chooses one of the visible chapters. Disabled chapters are not listed or described as upcoming.
-4. Questions are shown one at a time within the selected chapter. At the end of the chapter, the student returns to the chapter chooser; the app does not reveal or automatically open the next chapter.
-5. SQL.js creates a fresh in-memory SQLite database from that question's `setup_sql`. If `setup_sql` is blank, the database starts empty for a table-creation exercise.
-6. The student writes SQL in the built-in editor and clicks **Run query**. Questions with a sample database accept read-only SELECT/CTE statements. Questions with blank `setup_sql` accept CREATE TABLE, INSERT INTO and read-only SELECT statements so students can practise DDL.
-7. Student submits the query or selects **I don't know**.
-8. Apps Script validates that both the question and its chapter are still enabled, then appends the submission to the private `Submissions` tab. If a chapter is disabled, new submissions for its questions are rejected.
+4. Opening a chapter shows the full list of its published questions. The student can choose any question. Questions are then practised one at a time in the SQL editor.
+5. At the end of a question, the student can move to the next question or return to that chapter's question list. At the end of the chapter, the question list remains available; the app does not reveal or automatically open the next chapter.
+6. SQL.js creates a fresh in-memory SQLite database from that question's `setup_sql`. If `setup_sql` is blank, the database starts empty for a table-creation exercise.
+7. The first **Run query** click for a question records practice activity. Questions with a sample database accept read-only SELECT/CTE statements. Questions with blank `setup_sql` accept CREATE TABLE, INSERT INTO and read-only SELECT statements so students can practise DDL.
+8. Student submits the query or selects **I don't know**.
+9. Apps Script validates that both the question and its chapter are still enabled, appends the submission to the private `Submissions` tab, and updates their registration status. If a chapter is disabled, new submissions and practice activity for its questions are rejected.
+
+The `Registrations` tab keeps one row per email address. `engagement_status` is `REGISTERED_ONLY` until the student runs a question, becomes `PRACTISING` after practice activity, and becomes `SUBMITTED` after a question submission. It also stores registration time, first/last practice time, practice events and submission count. Existing rows are updated when the same email registers again rather than duplicated.
 
 ## 7. Formatting student-facing question text
 
@@ -121,7 +124,7 @@ For a `CREATE TABLE` practice question, leave `setup_sql` blank. Set `table_name
 
 ## 8. Updating the Student API after this release
 
-The student website frontend updates are committed to the `main` branch and are published through GitHub Pages. The Student API Apps Script backend must also be updated to return chapter data, hide disabled sections, and reject submissions to disabled sections. Open the existing `SQL Practice Hub - Student API` Apps Script project, replace its `Code.gs` contents with the current version in this repository, save, then choose **Deploy → Manage deployments → Edit → New version → Deploy**. Do not run `setupSqlPracticeHub()` again as part of this update. Keep the student API configured as **Execute as: Me** and **Who has access: Anyone**; keep the spreadsheet Restricted. The existing `/exec` deployment URL remains the same.
+The student website frontend updates are committed to the `main` branch and are published through GitHub Pages. The Student API Apps Script backend returns chapter data, hides disabled sections, rejects events for disabled sections, and stores student registrations. Open the existing `SQL Practice Hub - Student API` Apps Script project, replace its `Code.gs` contents with the current version in this repository, save, then choose **Deploy → Manage deployments → Edit → New version → Deploy**. Then select `setupRegistrationsSheet()` in the Apps Script function dropdown and run it once as the owner to create the `Registrations` tab. This helper creates only that tab and does not change the Questions or Submissions tabs. Do not run `setupSqlPracticeHub()` again as part of this update. Keep the student API configured as **Execute as: Me** and **Who has access: Anyone**; keep the spreadsheet Restricted. The existing `/exec` deployment URL remains the same.
 
 ## 9. Important limitations
 
