@@ -26,6 +26,8 @@ const ADMIN_PREVIEW = (() => {
       table_name: String(parsed.table_name || 'PRACTICE DATA').slice(0, 100),
       setup_sql: String(parsed.setup_sql || '').slice(0, 20000),
       simplified_explanation: String(parsed.simplified_explanation || '').slice(0, 3000),
+      section_id: String(parsed.section_id || 'general').slice(0, 80),
+      section_name: String(parsed.section_name || 'General').slice(0, 100),
       active: false,
       sort_order: Number(parsed.sort_order || 0)
     };
@@ -41,8 +43,8 @@ const ADMIN_PREVIEW = (() => {
 })();
 
 const $ = (id) => document.getElementById(id);
-const screens = ['welcome-screen','practice-screen','solution-screen','empty-screen'];
-let student = null, questions = [], questionIndex = 0, currentQuestion = null;
+const screens = ['welcome-screen','section-screen','practice-screen','solution-screen','empty-screen'];
+let student = null, questions = [], allQuestions = [], sections = [], currentSection = null, questionIndex = 0, currentQuestion = null;
 let db = null, SQLModule = null, editor = null, lastExecution = null, submitted = false, currentSubmission = null, practiceHistory = [];
 let toastTimer = null;
 
@@ -141,13 +143,32 @@ function formatText(value){
 }
 
 async function apiGetQuestions(){
-  if(!API_URL) return DEMO_QUESTIONS;
+  if(!API_URL){
+    const demoQuestions=DEMO_QUESTIONS.map(q=>({...q,section_id:'general',section_name:'General'}));
+    return {
+      sections:[{section_id:'general',section_name:'General',active:true,sort_order:1,question_count:demoQuestions.length}],
+      questions:demoQuestions
+    };
+  }
   const response=await fetch(`${API_URL}?action=questions`,{method:'GET',redirect:'follow'});
   if(!response.ok) throw new Error(`Could not load questions (${response.status}).`);
   const payload=await response.json();
   if(!payload.success) throw new Error(payload.error || 'Could not load questions.');
-  return payload.questions || [];
+  const loadedQuestions=payload.questions||[];
+  let loadedSections=Array.isArray(payload.sections)?payload.sections:[];
+  // Compatibility fallback while the owner updates the Student API deployment.
+  if(!loadedSections.length && loadedQuestions.length){
+    const grouped=new Map();
+    loadedQuestions.forEach(q=>{
+      const id=String(q.section_id||'general');
+      if(!grouped.has(id)) grouped.set(id,{section_id:id,section_name:String(q.section_name|| (id==='general'?'General':id)),active:true,sort_order:grouped.size+1,question_count:0});
+      grouped.get(id).question_count++;
+    });
+    loadedSections=Array.from(grouped.values());
+  }
+  return {sections:loadedSections,questions:loadedQuestions};
 }
+
 async function apiSubmit(data){
   if(ADMIN_PREVIEW) throw new Error('Submissions are disabled in admin preview mode.');
   if(!API_URL){
@@ -218,8 +239,91 @@ function renderSchema(){
   });
   $('schema-preview').innerHTML=html || '<p class="muted">No table schema available.</p>';
 }
+function renderSectionChooser(){
+  const host=$('student-sections');
+  host.replaceChildren();
+  const counts=new Map();
+  allQuestions.forEach(q=>{
+    const id=String(q.section_id||'general');
+    counts.set(id,(counts.get(id)||0)+1);
+  });
+  const visibleSections=sections
+    .filter(section=>(section.active===true||String(section.active).toLowerCase()==='true'))
+    .filter(section=>(counts.get(String(section.section_id))||0)>0)
+    .sort((a,b)=>(Number(a.sort_order)||0)-(Number(b.sort_order)||0)||String(a.section_name).localeCompare(String(b.section_name)));
+
+  if(!visibleSections.length){
+    showScreen('empty-screen');
+    return;
+  }
+
+  visibleSections.forEach((section,index)=>{
+    const sectionId=String(section.section_id);
+    const count=counts.get(sectionId)||0;
+    const card=document.createElement('button');
+    card.type='button';
+    card.className='chapter-card';
+    const top=document.createElement('div');
+    top.className='chapter-card-top';
+    const marker=document.createElement('span');
+    marker.className='chapter-index';
+    marker.textContent='AVAILABLE CHAPTER';
+    const total=document.createElement('span');
+    total.className='chapter-count';
+    total.textContent=count+' question'+(count===1?'':'s');
+    top.append(marker,total);
+
+    const title=document.createElement('h2');
+    title.textContent=section.section_name;
+    const description=document.createElement('p');
+    description.textContent='Open this chapter to practise its SQL questions.';
+    const footer=document.createElement('span');
+    footer.className='chapter-open';
+    footer.textContent='Open chapter';
+    const arrow=document.createElement('span');
+    arrow.textContent='→';
+    footer.appendChild(arrow);
+    card.append(top,title,description,footer);
+    card.addEventListener('click',()=>openSection(sectionId));
+    host.appendChild(card);
+  });
+  showScreen('section-screen');
+}
+
+async function openSection(sectionId){
+  currentSection=sections.find(section=>String(section.section_id)===String(sectionId))||null;
+  if(!currentSection || !(currentSection.active===true||String(currentSection.active).toLowerCase()==='true')){
+    toast('This chapter is not available.');
+    renderSectionChooser();
+    return;
+  }
+  questions=allQuestions
+    .filter(q=>String(q.section_id||'general')===String(sectionId))
+    .filter(q=>q.active===true||String(q.active).toLowerCase()==='true'||q.active===undefined)
+    .sort((a,b)=>(Number(a.sort_order)||0)-(Number(b.sort_order)||0));
+  if(!questions.length){
+    toast('This chapter has no published questions yet.');
+    renderSectionChooser();
+    return;
+  }
+  questionIndex=0;
+  renderQuestion();
+  showScreen('practice-screen');
+  await initEditor();
+}
+
+function returnToSections(){
+  if(db){db.close();db=null;}
+  currentSection=null;
+  questions=[];
+  questionIndex=0;
+  renderSectionChooser();
+}
+
 function renderQuestion(){
   currentQuestion=questions[questionIndex];submitted=false;lastExecution=null;currentSubmission=null;practiceHistory=[];
+  $('practice-section-label').textContent=(currentSection&&currentSection.section_name)||currentQuestion.section_name||'SQL CHALLENGE';
+  $('back-to-sections').classList.toggle('hidden',!!ADMIN_PREVIEW);
   $('question-number').textContent=`QUESTION ${String(questionIndex+1).padStart(2,'0')}`;
   $('difficulty-badge').textContent=(currentQuestion.difficulty||'PRACTICE').toUpperCase();
   $('question-title').textContent=currentQuestion.title||'Untitled question';
@@ -387,7 +491,7 @@ function showSolution(response,dontKnow){
   $('solution-code').textContent=response.solution_sql||currentQuestion.solution_sql||'Solution has not been added yet.';
   $('solution-explanation').innerHTML=formatText(response.solution_explanation||currentQuestion.solution_explanation||'No explanation has been added yet.');
   $('summary-name').textContent=student.name;$('summary-email').textContent=student.email;$('summary-question').textContent=currentQuestion.question_id;$('summary-status').textContent=dontKnow?'I don’t know':'Submitted';
-  $('next-question').textContent=questionIndex<questions.length-1?'Next question →':'Back to first question ↻';
+  $('next-question').textContent=questionIndex<questions.length-1?'Next question →':'Back to chapters →';
   $('progress-percent').textContent='100%';$('progress-bar').style.width='100%';
   showScreen('solution-screen');
 }
@@ -395,14 +499,15 @@ function showSolution(response,dontKnow){
 $('registration-form').addEventListener('submit',async event=>{
   event.preventDefault();
   const name=$('student-name').value.trim(),email=$('student-email').value.trim().toLowerCase();
-  if(!name||!email||!/^\S+@\S+\.\S+$/.test(email)){toast('Enter a valid name and email address.');return;}
-  student={name,email};$('student-chip-name').textContent=name;$('student-initials').textContent=name.split(/\s+/).slice(0,2).map(p=>p[0]).join('').toUpperCase();$('student-chip').classList.remove('hidden');
+  if(!name||!email||!/^\\S+@\\S+\\.\\S+$/.test(email)){toast('Enter a valid name and email address.');return;}
+  student={name,email};$('student-chip-name').textContent=name;$('student-initials').textContent=name.split(/\\s+/).slice(0,2).map(p=>p[0]).join('').toUpperCase();$('student-chip').classList.remove('hidden');
   $('footer-student').textContent=name;
   try{
-    questions=await apiGetQuestions();
-    questions=questions.filter(q=>q.active===true||String(q.active).toLowerCase()==='true'||q.active===undefined).sort((a,b)=>(Number(a.sort_order)||0)-(Number(b.sort_order)||0));
-    if(!questions.length){showScreen('empty-screen');return;}
-    questionIndex=0;renderQuestion();showScreen('practice-screen');await initEditor();
+    const loaded=await apiGetQuestions();
+    sections=loaded.sections||[];
+    allQuestions=(loaded.questions||[]).filter(q=>q.active===true||String(q.active).toLowerCase()==='true'||q.active===undefined);
+    allQuestions=allQuestions.map(q=>({...q,section_id:String(q.section_id||'general'),section_name:String(q.section_name||'General')}));
+    renderSectionChooser();
   }catch(error){toast(error.message);setConnection(false,'Connection issue');}
 });
 $('simplify-button').addEventListener('click',()=>{const box=$('simplified-box');box.classList.toggle('hidden');$('simplify-button').innerHTML=box.classList.contains('hidden')?'<span class="bulb-icon">✧</span> Simplify question <span class="button-chevron">⌄</span>':'<span class="bulb-icon">✧</span> Hide explanation <span class="button-chevron">⌃</span>';});
@@ -410,14 +515,18 @@ $('run-query').addEventListener('click',runQuery);
 $('submit-query').addEventListener('click',submitAnswer);
 $('clear-query').addEventListener('click',()=>{resetEditor();toast('Editor cleared.');});
 $('dont-know').addEventListener('change',event=>{const checked=event.target.checked;$('run-query').disabled=checked;$('clear-query').disabled=checked;if(checked){setQuery('');lastExecution=null;$('execution-panel').classList.add('hidden');}else if(!getQuery().trim()){setQuery('-- Write your SQL query here\n');}});
-$('next-question').addEventListener('click',()=>{if(questionIndex<questions.length-1){questionIndex++;renderQuestion();showScreen('practice-screen');}else{questionIndex=0;renderQuestion();showScreen('practice-screen');}});
+$('next-question').addEventListener('click',()=>{if(questionIndex<questions.length-1){questionIndex++;renderQuestion();showScreen('practice-screen');}else{returnToSections();}});
+$('back-to-sections').addEventListener('click',returnToSections);
 $('copy-solution').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('solution-code').textContent);toast('Solution copied.');}catch{toast('Could not access clipboard in this browser.');}});
 document.addEventListener('keydown',event=>{if((event.ctrlKey||event.metaKey)&&event.key==='Enter'&&!$('practice-screen').classList.contains('hidden')){event.preventDefault();runQuery();}});
 
 (async()=>{
   if(ADMIN_PREVIEW){
     student={name:'Preview mode',email:''};
+    sections=[{section_id:ADMIN_PREVIEW.section_id||'general',section_name:ADMIN_PREVIEW.section_name||'General',active:true,sort_order:1}];
+    currentSection=sections[0];
     questions=[ADMIN_PREVIEW];
+    allQuestions=questions.slice();
     questionIndex=0;
     setConnection(false,'Admin preview');
     const banner=document.createElement('div');
