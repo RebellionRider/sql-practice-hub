@@ -17,6 +17,7 @@
 const HUB = Object.freeze({
   SPREADSHEET_PROPERTY: 'SQL_HUB_SPREADSHEET_ID',
   QUESTIONS_SHEET: 'Questions',
+  SECTIONS_SHEET: 'Sections',
   SUBMISSIONS_SHEET: 'Submissions',
   MAX_NAME: 100,
   MAX_EMAIL: 200,
@@ -28,8 +29,14 @@ const HUB = Object.freeze({
 const QUESTION_HEADERS = Object.freeze([
   'question_id', 'title', 'description', 'difficulty', 'table_name',
   'setup_sql', 'simplified_explanation', 'solution_sql',
+  'solution_explanation', 'active', 'sort_order', 'section_id'
+]);
+const LEGACY_QUESTION_HEADERS = Object.freeze([
+  'question_id', 'title', 'description', 'difficulty', 'table_name',
+  'setup_sql', 'simplified_explanation', 'solution_sql',
   'solution_explanation', 'active', 'sort_order'
 ]);
+const SECTION_HEADERS = Object.freeze(['section_id', 'section_name', 'active', 'sort_order']);
 
 const SUBMISSION_HEADERS = Object.freeze([
   'timestamp', 'submission_id', 'student_name', 'student_email',
@@ -47,19 +54,86 @@ function setupSqlPracticeHub() {
     throw new Error('This script is already configured for another spreadsheet. Do not overwrite it accidentally.');
   }
 
-  const questions = getOrCreateSheet_(ss, HUB.QUESTIONS_SHEET, QUESTION_HEADERS);
+  const questions = ensureQuestionsAndSectionsSchema_(ss);
   const submissions = getOrCreateSheet_(ss, HUB.SUBMISSIONS_SHEET, SUBMISSION_HEADERS);
   if (questions.getLastRow() < 2) insertSampleQuestion_(questions);
 
   questions.setFrozenRows(1);
   submissions.setFrozenRows(1);
   questions.autoResizeColumns(1, QUESTION_HEADERS.length);
+  ss.getSheetByName(HUB.SECTIONS_SHEET).autoResizeColumns(1, SECTION_HEADERS.length);
   submissions.autoResizeColumns(1, SUBMISSION_HEADERS.length);
   props.setProperty(HUB.SPREADSHEET_PROPERTY, ss.getId());
 
   // Deliberately do not log student data, the spreadsheet ID, or its URL.
   console.log('SQL Practice Hub setup completed. The spreadsheet ID is stored in Script Properties.');
   return 'Setup completed. Keep this spreadsheet private.';
+}
+
+/**
+ * Safe append-only migration: adds section_id after the original 11 question fields,
+ * assigns existing questions to General, and creates the Sections tab if needed.
+ */
+function ensureQuestionsAndSectionsSchema_(ss) {
+  let questions = ss.getSheetByName(HUB.QUESTIONS_SHEET);
+  if (!questions) questions = ss.insertSheet(HUB.QUESTIONS_SHEET);
+  if (questions.getLastRow() === 0) {
+    questions.appendRow(QUESTION_HEADERS);
+  } else {
+    const oldHeaders = questions.getRange(1, 1, 1, LEGACY_QUESTION_HEADERS.length)
+      .getDisplayValues()[0].map(v => String(v || '').trim());
+    if (LEGACY_QUESTION_HEADERS.some((h, i) => oldHeaders[i] !== h)) {
+      throw new Error('The Questions tab header row does not match the expected format.');
+    }
+    const sectionHeader = String(questions.getRange(1, QUESTION_HEADERS.length).getDisplayValue() || '').trim();
+    if (!sectionHeader) questions.getRange(1, QUESTION_HEADERS.length).setValue('section_id');
+    else if (sectionHeader !== 'section_id') throw new Error('The 12th Questions column must be named section_id.');
+    if (questions.getLastRow() > 1) {
+      const range = questions.getRange(2, QUESTION_HEADERS.length, questions.getLastRow() - 1, 1);
+      const values = range.getValues();
+      let changed = false;
+      values.forEach(row => { if (!String(row[0] || '').trim()) { row[0] = 'general'; changed = true; } });
+      if (changed) range.setValues(values);
+    }
+  }
+
+  let sections = ss.getSheetByName(HUB.SECTIONS_SHEET);
+  if (!sections) sections = ss.insertSheet(HUB.SECTIONS_SHEET);
+  if (sections.getLastRow() === 0) sections.appendRow(SECTION_HEADERS);
+  const actual = sections.getRange(1, 1, 1, SECTION_HEADERS.length)
+    .getDisplayValues()[0].map(v => String(v || '').trim());
+  if (SECTION_HEADERS.some((h, i) => actual[i] !== h)) {
+    throw new Error('The Sections tab header row does not match the expected format.');
+  }
+  if (sections.getLastRow() < 2) sections.appendRow(['general', 'General', true, 1]);
+  sections.setFrozenRows(1);
+  return questions;
+}
+
+function readPublicSections_(ss) {
+  const sheet = ss.getSheetByName(HUB.SECTIONS_SHEET);
+  if (!sheet) return { general: { section_id: 'general', section_name: 'General', active: true, sort_order: 1 } };
+  if (sheet.getLastRow() < 2) return {};
+  const headers = sheet.getRange(1, 1, 1, SECTION_HEADERS.length).getDisplayValues()[0].map(v => String(v || '').trim());
+  if (SECTION_HEADERS.some((h, i) => headers[i] !== h)) throw new Error('The Sections tab header row does not match the expected format.');
+  const values = sheet.getRange(2, 1, sheet.getLastRow() - 1, SECTION_HEADERS.length).getValues();
+  const map = {};
+  values.forEach(row => {
+    const id = cleanText_(row[0], 80).toLowerCase();
+    if (!id) return;
+    map[id] = {
+      section_id: id,
+      section_name: cleanText_(row[1] || id, 100),
+      active: isActive_(row[2]),
+      sort_order: Number(row[3] || 0)
+    };
+  });
+  return map;
+}
+
+function isSectionActive_(ss, sectionId) {
+  const sections = readPublicSections_(ss);
+  return !!(sections[sectionId] && sections[sectionId].active);
 }
 
 function getSpreadsheet_() {
@@ -95,7 +169,8 @@ function insertSampleQuestion_(sheet) {
     'SELECT e.employee_id,\n       e.name,\n       e.dept_id,\n       e.salary\nFROM employees e\nWHERE e.salary > (\n    SELECT AVG(e2.salary)\n    FROM employees e2\n    WHERE e2.dept_id = e.dept_id\n);',
     'The inner query calculates the average salary for the department of the current employee. The outer query compares each employee’s salary with that department average. Only employees whose salary is greater than the average are returned.\n\nThis is an example of a correlated subquery.',
     true,
-    1
+    1,
+    'general'
   ]);
 }
 
@@ -105,15 +180,40 @@ function doGet(e) {
     const action = String((e && e.parameter && e.parameter.action) || 'questions');
     if (action !== 'questions') return json_({ success: false, error: 'Unsupported request.' });
 
-    const sheet = getSpreadsheet_().getSheetByName(HUB.QUESTIONS_SHEET);
-    if (!sheet || sheet.getLastRow() < 2) return json_({ success: true, questions: [] });
+    const ss = getSpreadsheet_();
+    const sheet = ss.getSheetByName(HUB.QUESTIONS_SHEET);
+    const sectionMap = readPublicSections_(ss);
+    if (!sheet || sheet.getLastRow() < 2) {
+      return json_({ success: true, sections: [], questions: [] });
+    }
 
     const rows = sheet.getDataRange().getValues();
     const headers = rows.shift().map(v => String(v).trim());
-    const questions = rows.map(row => rowObject_(headers, row))
+    const activeQuestions = rows.map(row => rowObject_(headers, row))
       .filter(q => isActive_(q.active))
-      .sort((a, b) => Number(a.sort_order || 0) - Number(b.sort_order || 0))
-      .map(q => ({
+      .map(q => {
+        const sectionId = cleanText_(q.section_id || 'general', 80).toLowerCase();
+        return { raw: q, sectionId: sectionId, section: sectionMap[sectionId] || null };
+      })
+      .filter(item => item.section && item.section.active)
+      .sort((a, b) => {
+        const sectionOrder = Number(a.section.sort_order || 0) - Number(b.section.sort_order || 0);
+        return sectionOrder || (Number(a.raw.sort_order || 0) - Number(b.raw.sort_order || 0));
+      });
+
+    const counts = {};
+    activeQuestions.forEach(item => { counts[item.sectionId] = (counts[item.sectionId] || 0) + 1; });
+    const sections = Object.keys(counts).map(id => ({
+      section_id: id,
+      section_name: sectionMap[id].section_name,
+      active: true,
+      sort_order: Number(sectionMap[id].sort_order || 0),
+      question_count: counts[id]
+    })).sort((a, b) => a.sort_order - b.sort_order || a.section_name.localeCompare(b.section_name));
+
+    const questions = activeQuestions.map(item => {
+      const q = item.raw;
+      return {
         question_id: cleanText_(q.question_id, 80),
         title: cleanText_(q.title, 300),
         description: cleanMultilineText_(q.description, 3000),
@@ -121,12 +221,14 @@ function doGet(e) {
         table_name: cleanText_(q.table_name, 100),
         setup_sql: String(q.setup_sql || '').slice(0, 20000),
         simplified_explanation: cleanMultilineText_(q.simplified_explanation, 3000),
+        section_id: item.sectionId,
+        section_name: item.section.section_name,
         active: true,
         sort_order: Number(q.sort_order || 0)
-      }));
-    return json_({ success: true, questions: questions });
+      };
+    });
+    return json_({ success: true, sections: sections, questions: questions });
   } catch (err) {
-    // Do not return stack traces, spreadsheet identifiers, or internal details.
     console.error('Question request failed: ' + safeError_(err));
     return json_({ success: false, error: 'Questions are temporarily unavailable. Please try again later.' });
   }
@@ -161,6 +263,8 @@ function doPost(e) {
     if (!qSheet || !sSheet) throw new Error('Backend setup is incomplete.');
     const question = findQuestion_(qSheet, questionId);
     if (!question || !isActive_(question.active)) throw new Error('This question is no longer available.');
+    const sectionId = cleanText_(question.section_id || 'general', 80).toLowerCase();
+    if (!isSectionActive_(ss, sectionId)) throw new Error('This practice section is no longer available.');
 
     const lock = LockService.getScriptLock();
     lock.waitLock(10000);
