@@ -499,8 +499,8 @@ function showSolution(response,dontKnow){
 $('registration-form').addEventListener('submit',async event=>{
   event.preventDefault();
   const name=$('student-name').value.trim(),email=$('student-email').value.trim().toLowerCase();
-  if(!name||!email||!/^\\S+@\\S+\\.\\S+$/.test(email)){toast('Enter a valid name and email address.');return;}
-  student={name,email};$('student-chip-name').textContent=name;$('student-initials').textContent=name.split(/\\s+/).slice(0,2).map(p=>p[0]).join('').toUpperCase();$('student-chip').classList.remove('hidden');
+  if(!name||!email||!/^\S+@\S+\.\S+$/.test(email)){toast('Enter a valid name and email address.');return;}
+  student={name,email};$('student-chip-name').textContent=name;$('student-initials').textContent=name.split(/\s+/).slice(0,2).map(p=>p[0]).join('').toUpperCase();$('student-chip').classList.remove('hidden');
   $('footer-student').textContent=name;
   try{
     const loaded=await apiGetQuestions();
