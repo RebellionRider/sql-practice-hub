@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="styles.css?v=20261206-markdown-ddl" />
   <script src="config.js?v=20261205-sheets-url"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
-  <script type="module" src="app.js?v=20261206-student-status-copy"></script>
+  <script type="module" src="app.js?v=20261209-sections-chapters"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -57,13 +57,25 @@
         </div>
       </section>
 
+      <section id="section-screen" class="section-screen hidden">
+        <div class="section-screen-heading">
+          <div class="eyebrow"><span class="eyebrow-dot"></span> YOUR PRACTICE CHAPTERS</div>
+          <h1>Choose a <span>chapter.</span></h1>
+          <p class="section-screen-description">Open a chapter to work through its SQL questions.</p>
+        </div>
+        <div id="student-sections" class="student-sections" aria-label="Available practice chapters"></div>
+      </section>
+
       <section id="practice-screen" class="practice-screen hidden">
         <div class="practice-heading">
           <div>
-            <div class="eyebrow"><span class="eyebrow-dot"></span> SQL CHALLENGE</div>
+            <div class="eyebrow"><span class="eyebrow-dot"></span> <span id="practice-section-label">SQL CHALLENGE</span></div>
             <h1>Practice makes <span>progress.</span></h1>
           </div>
-          <div class="progress-wrap"><div class="progress-label"><span id="progress-text">QUESTION 1 OF 1</span><span id="progress-percent">0%</span></div><div class="progress-track"><div id="progress-bar" class="progress-bar"></div></div></div>
+          <div class="practice-heading-actions">
+            <button id="back-to-sections" class="button button-subtle" type="button">← Chapters</button>
+            <div class="progress-wrap"><div class="progress-label"><span id="progress-text">QUESTION 1 OF 1</span><span id="progress-percent">0%</span></div><div class="progress-track"><div id="progress-bar" class="progress-bar"></div></div></div>
+          </div>
         </div>
 
         <div class="workspace-grid">
