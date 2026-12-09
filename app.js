@@ -43,7 +43,7 @@ const ADMIN_PREVIEW = (() => {
 })();
 
 const $ = (id) => document.getElementById(id);
-const screens = ['welcome-screen','section-screen','practice-screen','solution-screen','empty-screen'];
+const screens = ['welcome-screen','section-screen','question-list-screen','practice-screen','solution-screen','empty-screen'];
 let student = null, questions = [], allQuestions = [], sections = [], currentSection = null, questionIndex = 0, currentQuestion = null;
 let db = null, SQLModule = null, editor = null, lastExecution = null, submitted = false, currentSubmission = null, practiceHistory = [];
 const attemptTrackedQuestions = new Set();
