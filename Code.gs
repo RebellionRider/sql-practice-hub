@@ -19,6 +19,7 @@ const HUB = Object.freeze({
   QUESTIONS_SHEET: 'Questions',
   SECTIONS_SHEET: 'Sections',
   SUBMISSIONS_SHEET: 'Submissions',
+  REGISTRATIONS_SHEET: 'Registrations',
   MAX_NAME: 100,
   MAX_EMAIL: 200,
   MAX_QUERY: 12000,
@@ -41,6 +42,11 @@ const SECTION_HEADERS = Object.freeze(['section_id', 'section_name', 'active', '
 const SUBMISSION_HEADERS = Object.freeze([
   'timestamp', 'submission_id', 'student_name', 'student_email',
   'question_id', 'submitted_query', 'submission_status', 'execution_status'
+]);
+
+const REGISTRATION_HEADERS = Object.freeze([
+  'registered_at', 'student_name', 'student_email', 'first_practice_at',
+  'last_activity_at', 'practice_events', 'question_submissions', 'engagement_status'
 ]);
 
 /** Run this once from the spreadsheet-bound Apps Script editor as the owner. */
@@ -135,6 +141,19 @@ function readPublicSections_(ss) {
 function isSectionActive_(ss, sectionId) {
   const sections = readPublicSections_(ss);
   return !!(sections[sectionId] && sections[sectionId].active);
+}
+
+/**
+ * Run this once from the Student API Apps Script editor.
+ * Creates only the Registrations tab; it does not alter Questions or Submissions.
+ */
+function setupRegistrationsSheet() {
+  const ss = getSpreadsheet_();
+  const sheet = getOrCreateSheet_(ss, HUB.REGISTRATIONS_SHEET, REGISTRATION_HEADERS);
+  sheet.setFrozenRows(1);
+  sheet.autoResizeColumns(1, REGISTRATION_HEADERS.length);
+  console.log('Registrations tab is ready.');
+  return 'Registrations tab is ready. Existing question data was not changed.';
 }
 
 function getSpreadsheet_() {
@@ -242,7 +261,18 @@ function doPost(e) {
       throw new Error('Invalid request size.');
     }
     const payload = JSON.parse(e.postData.contents);
-    if (!payload || payload.action !== 'submit') throw new Error('Unsupported request.');
+    if (!payload || typeof payload !== 'object') throw new Error('Invalid request.');
+
+    const action = String(payload.action || '');
+    if (action === 'register') {
+      const registration = handleRegistrationEvent_(payload, 'register');
+      return json_({ success: true, registration_status: registration.engagement_status });
+    }
+    if (action === 'activity') {
+      const registration = handleRegistrationEvent_(payload, 'practice');
+      return json_({ success: true, registration_status: registration.engagement_status });
+    }
+    if (action !== 'submit') throw new Error('Unsupported request.');
 
     const name = cleanText_(payload.student_name, HUB.MAX_NAME);
     const email = cleanText_(payload.student_email, HUB.MAX_EMAIL).toLowerCase();
@@ -261,7 +291,8 @@ function doPost(e) {
     const ss = getSpreadsheet_();
     const qSheet = ss.getSheetByName(HUB.QUESTIONS_SHEET);
     const sSheet = ss.getSheetByName(HUB.SUBMISSIONS_SHEET);
-    if (!qSheet || !sSheet) throw new Error('Backend setup is incomplete.');
+    const rSheet = ss.getSheetByName(HUB.REGISTRATIONS_SHEET);
+    if (!qSheet || !sSheet || !rSheet) throw new Error('Backend setup is incomplete. Run setupRegistrationsSheet() from the Student API project.');
     const question = findQuestion_(qSheet, questionId);
     if (!question || !isActive_(question.active)) throw new Error('This question is no longer available.');
     const sectionId = cleanText_(question.section_id || 'general', 80).toLowerCase();
@@ -274,6 +305,8 @@ function doPost(e) {
       // Check and update throttles under the same lock to reduce concurrent bypasses.
       enforceRateLimit_(email, questionId);
       submissionId = Utilities.getUuid();
+      // Keep a single registration row per email and update its engagement status.
+      upsertRegistration_(rSheet, name, email, 'submit');
       // Formula-injection guard: force all student-controlled values to plain text.
       sSheet.appendRow([
         new Date(), submissionId, safeSheetText_(name), safeSheetText_(email),
@@ -296,6 +329,83 @@ function doPost(e) {
     console.warn('Submission rejected: ' + message);
     return json_({ success: false, error: publicError_(message) });
   }
+}
+
+function handleRegistrationEvent_(payload, eventType) {
+  const name = cleanText_(payload.student_name, HUB.MAX_NAME);
+  const email = cleanText_(payload.student_email, HUB.MAX_EMAIL).toLowerCase();
+  if (name.length < 2) throw new Error('Please provide a valid name.');
+  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) throw new Error('Please provide a valid email address.');
+
+  const ss = getSpreadsheet_();
+  const sheet = ss.getSheetByName(HUB.REGISTRATIONS_SHEET);
+  if (!sheet) throw new Error('Registration tracking is not initialized. Run setupRegistrationsSheet() in the Student API project.');
+
+  if (eventType === 'practice') {
+    const questionId = cleanText_(payload.question_id, 80);
+    if (!/^[A-Za-z0-9_-]{1,80}$/.test(questionId)) throw new Error('Invalid question.');
+    const questionSheet = ss.getSheetByName(HUB.QUESTIONS_SHEET);
+    const question = questionSheet ? findQuestion_(questionSheet, questionId) : null;
+    if (!question || !isActive_(question.active)) throw new Error('This question is no longer available.');
+    const sectionId = cleanText_(question.section_id || 'general', 80).toLowerCase();
+    if (!isSectionActive_(ss, sectionId)) throw new Error('This practice section is no longer available.');
+  }
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    return upsertRegistration_(sheet, name, email, eventType);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/**
+ * One Registrations row per email. The status helps identify people who only
+ * registered and never ran a question, as well as those who practised or submitted.
+ */
+function upsertRegistration_(sheet, name, email, eventType) {
+  const now = new Date();
+  const lastRow = sheet.getLastRow();
+  let targetRow = 0;
+  let existing = null;
+  if (lastRow >= 2) {
+    const emails = sheet.getRange(2, 3, lastRow - 1, 1).getDisplayValues();
+    for (let i = 0; i < emails.length; i++) {
+      if (String(emails[i][0] || '').trim().toLowerCase() === email) {
+        targetRow = i + 2;
+        existing = sheet.getRange(targetRow, 1, 1, REGISTRATION_HEADERS.length).getValues()[0];
+        break;
+      }
+    }
+  }
+
+  if (!existing) {
+    existing = [now, safeSheetText_(name), safeSheetText_(email), '', '', 0, 0, 'REGISTERED_ONLY'];
+    targetRow = sheet.getLastRow() + 1;
+  } else {
+    existing[1] = safeSheetText_(name);
+    existing[2] = safeSheetText_(email);
+  }
+
+  if (eventType === 'practice' || eventType === 'submit') {
+    if (!existing[3]) existing[3] = now;
+    existing[4] = now;
+  }
+  if (eventType === 'practice') {
+    existing[5] = Number(existing[5] || 0) + 1;
+    if (Number(existing[6] || 0) === 0) existing[7] = 'PRACTISING';
+  } else if (eventType === 'submit') {
+    existing[6] = Number(existing[6] || 0) + 1;
+    existing[7] = 'SUBMITTED';
+  }
+
+  sheet.getRange(targetRow, 1, 1, REGISTRATION_HEADERS.length).setValues([existing]);
+  return {
+    engagement_status: String(existing[7] || 'REGISTERED_ONLY'),
+    practice_events: Number(existing[5] || 0),
+    question_submissions: Number(existing[6] || 0)
+  };
 }
 
 function enforceRateLimit_(email, questionId) {
