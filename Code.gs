@@ -112,7 +112,8 @@ function ensureQuestionsAndSectionsSchema_(ss) {
 
 function readPublicSections_(ss) {
   const sheet = ss.getSheetByName(HUB.SECTIONS_SHEET);
-  if (!sheet) return { general: { section_id: 'general', section_name: 'General', active: true, sort_order: 1 } };
+  // Fail closed if section configuration is missing. Never expose questions by default. 
+  if (!sheet) return {};
   if (sheet.getLastRow() < 2) return {};
   const headers = sheet.getRange(1, 1, 1, SECTION_HEADERS.length).getDisplayValues()[0].map(v => String(v || '').trim());
   if (SECTION_HEADERS.some((h, i) => headers[i] !== h)) throw new Error('The Sections tab header row does not match the expected format.');
