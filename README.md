@@ -62,7 +62,8 @@ Keep the first row headers unchanged. Add one row per question:
 | `solution_sql` | Official SQLite solution. |
 | `solution_explanation` | Explanation shown with the solution. |
 | `active` | TRUE to publish, FALSE to hide. |
-| `sort_order` | Numeric order, e.g. 1, 2, 3. |
+| `sort_order` | Numeric order within the chapter, e.g. 1, 2, 3. |
+| `section_id` | Chapter ID, such as `day-1` through `day-17`. The private Admin Dashboard provides a Sections / chapters tab to manage chapters and their visibility. |
 
 Only publish SQL and question data you are comfortable making public. Do not put passwords, personal records or other sensitive data in the practice dataset.
 
@@ -104,12 +105,13 @@ The frontend uses a built-in SQL text editor, SQL.js and public CDNs. A Content 
 ## 6. Student workflow
 
 1. Student enters their name and email.
-2. The app loads active questions from the Apps Script endpoint.
-3. SQL.js creates a fresh in-memory SQLite database from that question's `setup_sql`. If `setup_sql` is blank, the database starts empty for a table-creation exercise.
-4. The student writes SQL in the built-in editor and clicks **Run query**. Questions with a sample database accept read-only SELECT/CTE statements. Questions with blank `setup_sql` accept one or more `CREATE TABLE` statements so students can practise DDL.
-5. Student submits the query or selects **I don't know**.
-6. Apps Script validates the submission and appends student identity and answer status to the private `Submissions` tab.
-7. After the write succeeds, the backend returns the official solution and explanation.
+2. The app loads only enabled chapters and published questions from the Apps Script endpoint.
+3. The student chooses one of the visible chapters. Disabled chapters are not listed or described as upcoming.
+4. Questions are shown one at a time within the selected chapter. At the end of the chapter, the student returns to the chapter chooser; the app does not reveal or automatically open the next chapter.
+5. SQL.js creates a fresh in-memory SQLite database from that question's `setup_sql`. If `setup_sql` is blank, the database starts empty for a table-creation exercise.
+6. The student writes SQL in the built-in editor and clicks **Run query**. Questions with a sample database accept read-only SELECT/CTE statements. Questions with blank `setup_sql` accept CREATE TABLE, INSERT INTO and read-only SELECT statements so students can practise DDL.
+7. Student submits the query or selects **I don't know**.
+8. Apps Script validates that both the question and its chapter are still enabled, then appends the submission to the private `Submissions` tab. If a chapter is disabled, new submissions for its questions are rejected.
 
 ## 7. Formatting student-facing question text
 
@@ -119,7 +121,7 @@ For a `CREATE TABLE` practice question, leave `setup_sql` blank. Set `table_name
 
 ## 8. Updating the Student API after this release
 
-The student website frontend updates are committed to the `main` branch and are published through GitHub Pages. The Student API Apps Script backend also needs a small update so it preserves line breaks in descriptions and explanations. Open the existing `SQL Practice Hub - Student API` Apps Script project, replace its `Code.gs` contents with the current version in this repository, save, then choose **Deploy → Manage deployments → Edit → New version → Deploy**. Keep the student API configured as **Execute as: Me** and **Who has access: Anyone**; keep the spreadsheet Restricted. The existing `/exec` deployment URL remains the same.
+The student website frontend updates are committed to the `main` branch and are published through GitHub Pages. The Student API Apps Script backend must also be updated to return chapter data, hide disabled sections, and reject submissions to disabled sections. Open the existing `SQL Practice Hub - Student API` Apps Script project, replace its `Code.gs` contents with the current version in this repository, save, then choose **Deploy → Manage deployments → Edit → New version → Deploy**. Do not run `setupSqlPracticeHub()` again as part of this update. Keep the student API configured as **Execute as: Me** and **Who has access: Anyone**; keep the spreadsheet Restricted. The existing `/exec` deployment URL remains the same.
 
 ## 9. Important limitations
 
